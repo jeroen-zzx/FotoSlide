@@ -59,7 +59,8 @@ fun Show.label(albums: List<Album>): String = when (this) {
 @Composable
 fun ShowScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
     fun choose(show: Show) {
-        if (show != state.show) model.choose(show)
+        // Choosing the same again looks for changes made elsewhere.
+        if (show != state.show) model.choose(show) else model.load()
         onDone()
     }
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {

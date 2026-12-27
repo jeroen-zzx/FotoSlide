@@ -103,22 +103,28 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
         if (allowed) model.load()
     }
     val scope = rememberCoroutineScope()
-    val visible = state.session.visible
-    val latest by rememberUpdatedState(visible)
+    // Photos sorted while on screen: they stay until the user moves on, so they can go in a second
+    // album or be taken out again.
+    var kept by remember(state.listing) { mutableStateOf(emptySet<String>()) }
+    val photos = remember(state.session, state.show, state.grid, kept) { state.session.remaining(state.show, if (state.grid) emptySet() else kept) }
+    val latest by rememberUpdatedState(photos)
     val pager = key(state.listing) { rememberPagerState { latest.size } }
-    val entry = visible.getOrNull(pager.currentPage)
+    val entry = photos.getOrNull(pager.currentPage)
     var zoomed by remember(state.listing) { mutableStateOf(false) }
     var restored by remember(state.listing) { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val gridState = key(state.listing) { rememberLazyGridState() }
-    val remaining = remember(state.session, state.show, state.grid) { if (state.grid) state.session.remaining(state.show) else emptyList() }
     var picked by rememberSaveable(state.listing, stateSaver = pickedSaver) { mutableStateOf(emptySet()) }
     // A photo that left the grid is no longer selected.
-    val selection = remember(remaining, picked) { remaining.filter { it.id in picked } }
+    val selection = remember(photos, picked) { photos.filter { it.id in picked } }
     BackHandler(selection.isNotEmpty()) { picked = emptySet() }
 
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.drop(1).collect { page -> latest.getOrNull(page)?.let(model::reached) }
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            val current = latest.getOrNull(page) ?: return@collect
+            model.reached(current)
+            kept = kept intersect setOf(current.id)
+        }
     }
 
     fun undo() {
@@ -127,10 +133,10 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     }
     // Waits until the pager has the list with the photo back in it: before that, its page number
     // would still be the one of another photo.
-    LaunchedEffect(restored, visible, state.grid) {
+    LaunchedEffect(restored, photos, state.grid) {
         // In the grid a photo that comes back is simply there again.
         if (state.grid) return@LaunchedEffect Unit.also { restored = null }
-        val index = visible.indexOfFirst { it.id == restored }
+        val index = photos.indexOfFirst { it.id == restored }
         if (index >= 0) {
             pager.scrollToPage(index)
             restored = null
@@ -146,9 +152,10 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
         }
         val photo = entry ?: return
         val page = pager.currentPage
-        if (model.toggle(photo, album.id) && state.advance && page < visible.lastIndex) {
-            scope.launch { pager.animateScrollToPage(page + 1) }
-        }
+        kept = kept + photo.id
+        if (!model.toggle(photo, album.id) || !state.advance) return
+        // After the last photo there is none to move on to, so it just goes.
+        if (page < photos.lastIndex) scope.launch { pager.animateScrollToPage(page + 1) } else kept = kept - photo.id
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -158,10 +165,11 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                     val index = state.session.remaining(state.show).indexOfFirst { it.id == entry?.id }
                     if (index >= 0) scope.launch { gridState.scrollToItem(index) }
                 }
+                kept = emptySet()
                 model.setGrid(!state.grid)
             }
         } else {
-            SelectionRow(selection.size, { picked = emptySet() }, { picked = remaining.mapTo(HashSet(), MediaEntry::id) }) {
+            SelectionRow(selection.size, { picked = emptySet() }, { picked = photos.mapTo(HashSet(), MediaEntry::id) }) {
                 model.trashAll(selection)
                 picked = emptySet()
             }
@@ -194,11 +202,11 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                 Column(modifier) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
-                            state.grid && remaining.isNotEmpty() -> PhotoGrid(model, remaining, picked, gridState, { picked = it }) { opened ->
+                            state.grid && photos.isNotEmpty() -> PhotoGrid(model, photos, picked, gridState, { picked = it }) { opened ->
                                 restored = opened.id
                                 model.setGrid(false)
                             }
-                            !state.grid && visible.isNotEmpty() -> HorizontalPager(
+                            !state.grid && photos.isNotEmpty() -> HorizontalPager(
                                 state = pager,
                                 key = { latest.getOrNull(it)?.id ?: it },
                                 beyondViewportPageCount = 1,
@@ -213,7 +221,7 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                                 Button({ open(Screen.SHOW) }) { Text(stringResource(R.string.show_title)) }
                             }
                         }
-                        val resumeAt = remember(visible, state.resumeId) { visible.indexOfFirst { it.id == state.resumeId } }
+                        val resumeAt = remember(photos, state.resumeId) { photos.indexOfFirst { it.id == state.resumeId } }
                         if (!state.grid && resumeAt > 0 && pager.currentPage == 0) {
                             FilledTonalButton(
                                 { scope.launch { pager.scrollToPage(resumeAt) } },
@@ -221,8 +229,8 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                             ) { Text(stringResource(R.string.continue_where)) }
                         }
                     }
-                    if (state.grid) GridCaption(remaining, gridState, state.loading)
-                    else Caption(entry, pager.currentPage, visible.size, state.loading, inside)
+                    if (state.grid) GridCaption(photos, gridState, state.loading)
+                    else Caption(entry, pager.currentPage, photos.size, state.loading, inside)
                 }
             }
             if (wide) {
@@ -259,6 +267,7 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
         }
     }
     if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) {
+        if (!state.grid && entry != null) kept = kept + entry.id
         model.createAlbum(it, if (state.grid) selection else listOfNotNull(entry))
         picked = emptySet()
     }

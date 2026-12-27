@@ -103,15 +103,16 @@ data class SortSession(
     }
 
     /**
-     * What the grid shows. Unlike the swiping screen, which lets the user go back to a photo just
-     * sorted, it drops photos that no longer fit [show], so what is left is what there is to do.
+     * What there is still to do: photos that no longer fit [show], such as those just put in an
+     * album, are left out. The ones in [keep] stay, so a photo doesn't vanish from under a finger.
      */
-    fun remaining(show: Show): List<MediaEntry> {
+    fun remaining(show: Show, keep: Set<String> = emptySet()): List<MediaEntry> {
         if (show == Show.All) return visible
         val sorted = if (show == Show.Unsorted) members.values.flatMapTo(HashSet()) { it } else emptySet()
         val moving = staged.moves.keys.mapTo(HashSet(), MediaEntry::id)
         return visible.filter { entry ->
             when {
+                entry.id in keep -> true
                 entry.source == Source.PHONE -> entry.id !in moving
                 show is Show.InAlbum -> entry.id in members[show.albumId].orEmpty()
                 else -> entry.id !in sorted

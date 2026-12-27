@@ -105,6 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var loadJob: Job? = null
     private var signInJob: Job? = null
     private var albumsLoaded = false
+    private var albumsLoadedAt = 0L
 
     /** Album changes go to the server one by one, in the order the user made them. */
     private val changes = Channel<AlbumChange>(Channel.UNLIMITED)
@@ -283,7 +284,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Lists the photos to sort. [keepAlbums] saves asking the server about every album again. */
     fun load(keepAlbums: Boolean = false) {
         // An interrupted load may not have got round to the albums.
-        val keep = keepAlbums && albumsLoaded
+        // Photos may have been sorted elsewhere since, so after a while the albums are asked for again.
+        val keep = keepAlbums && albumsLoaded && SystemClock.elapsedRealtime() - albumsLoadedAt < ALBUMS_FRESH_MILLIS
         loadJob?.cancel()
         val now = state.value
         mutable.update {
@@ -352,6 +354,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.awaitAll().toMap()
         }
         albumsLoaded = true
+        albumsLoadedAt = SystemClock.elapsedRealtime()
         mutable.update { current ->
             current.copy(
                 albums = found.orEmpty().map { Album(it.href, it.name, it.itemCount, it.coverId, it.isShared) }.sortedBy { it.name.lowercase() },
@@ -611,6 +614,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_SOURCE = "source"
         private const val KEY_CLOUD_FOLDER = "cloud_folder"
         private const val KEY_PHONE_FOLDER = "phone_folder"
+        private const val ALBUMS_FRESH_MILLIS = 5 * 60_000L
         private const val KEY_GRID = "grid"
         private const val KEY_HIDDEN = "hidden_albums"
         private const val RESUME = "resume_"
