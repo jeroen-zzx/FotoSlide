@@ -1,17 +1,23 @@
 package io.github.jeroenzzx.fotoslide.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -24,10 +30,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jeroenzzx.fotoslide.Fetching
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.data.Source
@@ -63,7 +73,16 @@ fun FotoSlideUi(model: MainViewModel) {
         model.messageShown()
     }
 
+    val context = LocalContext.current
+    // The state only comes in while the app is in view, and only then may it open the share sheet.
+    LaunchedEffect(state.share) {
+        val share = state.share ?: return@LaunchedEffect
+        model.shareOpened()
+        context.startActivity(share)
+    }
+
     MaterialTheme(colorScheme = Colors) {
+        state.fetching?.let { FetchingDialog(it, model::cancelShare) }
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
                 BackHandler(enabled = screen != Screen.SORT) {
@@ -92,6 +111,24 @@ fun FotoSlideUi(model: MainViewModel) {
         }
     }
 }
+
+@Composable
+private fun FetchingDialog(fetching: Fetching, onCancel: () -> Unit) = AlertDialog(
+    onDismissRequest = onCancel,
+    // A stray tap beside it shouldn't throw away half a video.
+    properties = DialogProperties(dismissOnClickOutside = false),
+    confirmButton = { TextButton(onCancel) { Text(stringResource(R.string.cancel)) } },
+    title = { Text(stringResource(R.string.share_fetching)) },
+    text = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (fetching.total > 1) Text(stringResource(R.string.position, fetching.done + 1, fetching.total))
+            // Android cuts an app's connections off soon after it leaves the screen.
+            Text(stringResource(R.string.share_stay))
+            if (fetching.percent == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else LinearProgressIndicator({ fetching.percent / 100f }, Modifier.fillMaxWidth())
+        }
+    },
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

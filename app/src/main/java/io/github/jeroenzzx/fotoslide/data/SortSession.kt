@@ -33,13 +33,16 @@ data class SortSession(
     private val trashedIds = staged.trash.mapTo(HashSet()) { it.source to it.id }
     val visible: List<MediaEntry> = entries.filter { (it.source to it.id) !in trashedIds }
 
-    /** Adds a batch from a listing; files listed before are skipped. */
+    /**
+     * Adds a batch from a listing; files listed before are skipped. The server lists by when a file
+     * was last changed, which a migration resets, so here they are put in order of when they were taken.
+     */
     fun append(batch: List<MediaEntry>): SortSession {
         val known = entries.mapTo(HashSet(), MediaEntry::id)
         // A phone file staged in an earlier session may have changed since; its move follows the file.
         val fresh = batch.filter { it.source == Source.PHONE }.associateBy(MediaEntry::id)
         val moves = staged.moves.mapKeys { (entry, _) -> fresh[entry.id].takeIf { entry.source == Source.PHONE } ?: entry }
-        return copy(entries = entries + batch.filter { known.add(it.id) }, staged = staged.copy(moves = moves))
+        return copy(entries = (entries + batch.filter { known.add(it.id) }).sortedWith(NEWEST_FIRST), staged = staged.copy(moves = moves))
     }
 
     /** The albums [entry] is in, or for a phone file the folder it will go to. */

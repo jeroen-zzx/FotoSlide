@@ -187,7 +187,7 @@ private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, onT
 
 /** Stands in for the top row while photos are selected. */
 @Composable
-fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onTrash: () -> Unit) {
+fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onShare: () -> Unit, onTrash: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -195,6 +195,7 @@ fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onTrash: ()
         IconButton(onClear) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.select_none)) }
         Text(pluralStringResource(R.plurals.selected, count, count), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         TextButton(onAll) { Text(stringResource(R.string.select_all)) }
+        IconButton(onShare) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
         IconButton(onTrash) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
     }
 }

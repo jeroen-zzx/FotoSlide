@@ -9,12 +9,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +82,9 @@ import io.github.jeroenzzx.fotoslide.data.Source
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** From this width, as on an unfolded phone, the albums stand beside the photo. */
@@ -109,7 +115,13 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     val photos = remember(state.session, state.show, state.grid, kept) { state.session.remaining(state.show, if (state.grid) emptySet() else kept) }
     val latest by rememberUpdatedState(photos)
     val pager = key(state.listing) { rememberPagerState { latest.size } }
-    val entry = photos.getOrNull(pager.currentPage)
+    // Back to where the user was, also after another screen. The list comes in parts, and until the
+    // photo is among them, or all of them are there, its place isn't known.
+    val target = remember(state.listing) { state.place }
+    var placed by remember(state.listing) { mutableStateOf(false) }
+    val seeking = !placed && target != null && (state.loading || photos.isNotEmpty())
+    // While looking for the place there is no photo in view, so none to sort or share either.
+    val entry = if (seeking) null else photos.getOrNull(pager.currentPage)
     var zoomed by remember(state.listing) { mutableStateOf(false) }
     var restored by remember(state.listing) { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -120,10 +132,46 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     val selection = remember(photos, picked) { photos.filter { it.id in picked } }
     BackHandler(selection.isNotEmpty()) { picked = emptySet() }
 
+    // Whether to offer the way back to the newest one; until the user moves on.
+    var resumed by remember(state.listing) { mutableStateOf(false) }
+    val isPlaced by rememberUpdatedState(placed)
+    LaunchedEffect(photos, state.loading, placed) {
+        if (placed || photos.isEmpty()) return@LaunchedEffect
+        // Without a place it starts at the newest one, and stays there while newer ones come in.
+        val index = if (target == null) 0 else target.exactIn(photos) ?: if (state.loading) return@LaunchedEffect else target.nearestIn(photos)
+        // Requests, because neither has to be on screen yet.
+        pager.requestScrollToPage(index)
+        gridState.requestScrollToItem(index)
+        if (target != null || !state.loading) {
+            placed = true
+            resumed = index > 0
+        }
+    }
+    LaunchedEffect(pager, gridState) {
+        merge(pager.interactionSource.interactions, gridState.interactionSource.interactions).filterIsInstance<DragInteraction.Start>().collect {
+            placed = true
+            resumed = false
+        }
+    }
+    val place by rememberUpdatedState(state.place)
+    LaunchedEffect(gridState, state.grid) {
+        if (!state.grid) return@LaunchedEffect
+        snapshotFlow { gridState.firstVisibleItemIndex.takeIf { isPlaced && !gridState.isScrollInProgress } }.filterNotNull().collect { first ->
+            // Still in view: then it is a better place than the start of its row.
+            val seen = gridState.layoutInfo.visibleItemsInfo.any { it.key == place?.id }
+            if (!seen || first == 0) latest.getOrNull(first)?.let { model.reached(it, isNewest = first == 0) }
+        }
+    }
+    // The photo in view rather than the page: when one is sorted or deleted, the next takes its page.
+    LaunchedEffect(pager, state.grid) {
+        if (state.grid) return@LaunchedEffect
+        snapshotFlow { pager.settledPage.takeIf { isPlaced }?.let { page -> latest.getOrNull(page)?.let { it to (page == 0) } } }
+            .filterNotNull().collect { (shown, isNewest) -> model.reached(shown, isNewest) }
+    }
+
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.drop(1).collect { page ->
             val current = latest.getOrNull(page) ?: return@collect
-            model.reached(current)
             kept = kept intersect setOf(current.id)
         }
     }
@@ -165,12 +213,12 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                 if (!state.grid) {
                     val index = state.session.remaining(state.show).indexOfFirst { it.id == entry?.id }
                     if (index >= 0) scope.launch { gridState.scrollToItem(index) }
-                }
+                } else restored = state.place?.id
                 kept = emptySet()
                 model.setGrid(!state.grid)
             }
         } else {
-            SelectionRow(selection.size, { picked = emptySet() }, { picked = photos.mapTo(HashSet(), MediaEntry::id) }) {
+            SelectionRow(selection.size, { picked = emptySet() }, { picked = photos.mapTo(HashSet(), MediaEntry::id) }, { model.share(selection) }) {
                 model.trashAll(selection)
                 picked = emptySet()
             }
@@ -203,6 +251,10 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                 Column(modifier) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
+                            seeking -> Notice(stringResource(R.string.finding_place)) {
+                                CircularProgressIndicator()
+                                TextButton({ placed = true }) { Text(stringResource(R.string.start_newest)) }
+                            }
                             state.grid && photos.isNotEmpty() -> PhotoGrid(model, photos, picked, gridState, { picked = it }) { opened ->
                                 restored = opened.id
                                 model.setGrid(false)
@@ -222,16 +274,19 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                                 Button({ open(Screen.SHOW) }) { Text(stringResource(R.string.show_title)) }
                             }
                         }
-                        val resumeAt = remember(photos, state.resumeId) { photos.indexOfFirst { it.id == state.resumeId } }
-                        if (!state.grid && resumeAt > 0 && pager.currentPage == 0) {
+                        if (resumed && photos.isNotEmpty()) {
                             FilledTonalButton(
-                                { scope.launch { pager.scrollToPage(resumeAt) } },
+                                {
+                                    resumed = false
+                                    scope.launch { if (state.grid) gridState.scrollToItem(0) else pager.scrollToPage(0) }
+                                },
                                 Modifier.align(Alignment.TopCenter).padding(8.dp),
-                            ) { Text(stringResource(R.string.continue_where)) }
+                            ) { Text(stringResource(R.string.to_newest)) }
                         }
                     }
-                    if (state.grid) GridCaption(photos, gridState, state.loading) { jumping = true }
-                    else Caption(entry, pager.currentPage, photos.size, state.loading, inside) { jumping = true }
+                    if (seeking) Unit
+                    else if (state.grid) GridCaption(photos, gridState, state.loading) { jumping = true }
+                    else Caption(entry, pager.currentPage, photos.size, state.loading, inside, model::share) { jumping = true }
                 }
             }
             if (wide) {
@@ -319,7 +374,7 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
 val Source.label: Int get() = if (this == Source.CLOUD) R.string.source_cloud else R.string.source_phone
 
 @Composable
-private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean, albums: String, onDate: () -> Unit) {
+private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean, albums: String, onShare: (List<MediaEntry>) -> Unit, onDate: () -> Unit) {
     if (entry == null) return
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -329,9 +384,11 @@ private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean,
         albums, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
         style = style, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         DateButton(entry, onDate)
+        Spacer(Modifier.weight(1f))
         Text(stringResource(if (loading) R.string.position_loading else R.string.position, page + 1, total), style = style, color = color)
+        IconButton({ onShare(listOf(entry)) }) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
     }
 }
 

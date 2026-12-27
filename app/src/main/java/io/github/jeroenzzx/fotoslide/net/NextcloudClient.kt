@@ -14,6 +14,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -166,6 +167,30 @@ class NextcloudClient {
     /** The files in an album. Their hrefs are album paths: deleting one only takes it out of the album. */
     fun listAlbumFiles(account: NextcloudAccount, albumHref: String): List<RemoteFile> =
         propfind(account, account.resolve(albumHref), PropfindRequest.FILES) { MultistatusParser.parse(it.body.byteStream()) }
+
+    /** Fetches an original. [target] only appears once it is complete; [onBytes] may throw to stop. */
+    fun download(account: NextcloudAccount, fileHref: String, target: File, onBytes: (Int) -> Unit) {
+        val part = File(target.path + ".part")
+        try {
+            execute(account, Request.Builder().url(account.resolve(fileHref))).use { response ->
+                if (!response.isSuccessful) throw response.toException()
+                target.parentFile?.mkdirs()
+                part.outputStream().use { output ->
+                    val input = response.body.byteStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        onBytes(count)
+                    }
+                }
+            }
+            if (!part.renameTo(target)) throw IOException("Could not keep the file")
+        } finally {
+            part.delete()
+        }
+    }
 
     // --- Changing ---
 

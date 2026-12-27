@@ -38,7 +38,7 @@ class PhoneMedia(context: Context) {
                 )
             }
         }
-        return found.sortedByDescending(MediaEntry::dateMillis)
+        return found.sortedWith(NEWEST_FIRST)
     }
 
     /** Moves a file; the user must have allowed changing it (`MediaStore.createWriteRequest`). */

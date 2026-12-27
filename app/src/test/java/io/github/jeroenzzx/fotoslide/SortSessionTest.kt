@@ -13,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SortSessionTest {
-    private fun cloud(id: String) = MediaEntry(Source.CLOUD, id, "/remote.php/dav/files/a/$id.jpg", "$id.jpg", "image/jpeg", 1, 2, "e$id")
-    private fun phone(id: String) = MediaEntry(Source.PHONE, id, "content://media/$id", "$id.jpg", "image/jpeg", 1, 2, folder = "DCIM/Camera/")
+    private fun cloud(id: String) = MediaEntry(Source.CLOUD, id, "/remote.php/dav/files/a/$id.jpg", "$id.jpg", "image/jpeg", 1000 - id.toLong(), 2, "e$id")
+    private fun phone(id: String) = MediaEntry(Source.PHONE, id, "content://media/$id", "$id.jpg", "image/jpeg", 1000 - id.toLong(), 2, folder = "DCIM/Camera/")
 
     @Test
     fun `a trashed photo leaves the list and undo puts it back in place`() {

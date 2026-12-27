@@ -30,7 +30,9 @@
     <string name="position_loading">%1$d van %2$d+</string>
     <string name="nothing_left">Hier valt niets meer te sorteren</string>
     <string name="nothing_left_hint">Kies andere foto\'s om door te lopen, of een andere map bij de instellingen.</string>
-    <string name="continue_where">Verder waar je was</string>
+    <string name="to_newest">Naar de nieuwste</string>
+    <string name="finding_place">Terug naar waar je was…</string>
+    <string name="start_newest">Begin bij de nieuwste</string>
     <string name="undo">Ongedaan maken</string>
     <string name="review">Te verwijderen of verplaatsen: %1$d</string>
     <string name="settings">Instellingen</string>
@@ -110,4 +112,9 @@
     </plurals>
     <string name="jump_title">Ga naar maand</string>
     <string name="jump_loading">Nog aan het laden; oudere foto\'s komen er nog bij.</string>
+    <string name="share">Delen</string>
+    <string name="share_fetching">Origineel ophalen…</string>
+    <string name="share_stay">Houd FotoSlide open tot het klaar is.</string>
+    <string name="share_too_many">Je kunt er hooguit %1$d tegelijk delen.</string>
+    <string name="error_space">Er is te weinig ruimte op deze telefoon om dit te delen.</string>
 </resources>

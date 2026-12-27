@@ -30,7 +30,9 @@
     <string name="position_loading">%1$d of %2$d+</string>
     <string name="nothing_left">Nothing left to sort here</string>
     <string name="nothing_left_hint">Choose other photos to go through, or another folder in the settings.</string>
-    <string name="continue_where">Continue where you were</string>
+    <string name="to_newest">Go to the newest</string>
+    <string name="finding_place">Going back to where you were…</string>
+    <string name="start_newest">Start at the newest</string>
     <string name="undo">Undo</string>
     <string name="review">To delete or move: %1$d</string>
     <string name="settings">Settings</string>
@@ -110,4 +112,9 @@
     </plurals>
     <string name="jump_title">Go to month</string>
     <string name="jump_loading">Still loading; older photos will appear here.</string>
+    <string name="share">Share</string>
+    <string name="share_fetching">Fetching the original…</string>
+    <string name="share_stay">Keep FotoSlide open until it\'s done.</string>
+    <string name="share_too_many">You can share up to %1$d at a time.</string>
+    <string name="error_space">There isn\'t enough space on this phone to share that.</string>
 </resources>

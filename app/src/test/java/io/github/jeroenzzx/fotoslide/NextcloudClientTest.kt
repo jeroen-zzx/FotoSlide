@@ -191,6 +191,25 @@ class NextcloudClientTest {
     }
 
     @Test
+    fun `a downloaded original appears only when it is complete`() {
+        val folder = kotlin.io.path.createTempDirectory().toFile()
+        val target = java.io.File(folder, "1-e/a.jpg")
+        val href = "/nc/remote.php/dav/files/alice/a.jpg"
+        answer(404)
+        assertThrows(NextcloudHttpException::class.java) { client.download(account, href, target) {} }
+        answer(200, "x".repeat(200_000))
+        assertThrows(IllegalStateException::class.java) { client.download(account, href, target) { error("stopped") } }
+        assertTrue(folder.walk().none { it.isFile })
+        var bytes = 0
+        answer(200, "x".repeat(200_000))
+        client.download(account, href, target) { bytes += it }
+        assertEquals(200_000, bytes)
+        assertEquals(200_000L, target.length())
+        assertEquals(1, folder.walk().count { it.isFile })
+        folder.deleteRecursively()
+    }
+
+    @Test
     fun `knows whether there is a trash bin`() {
         fun capabilities(files: String) = """{"ocs":{"data":{"capabilities":{$files}}}}"""
         answer(200, capabilities("\"files\":{\"undelete\":true}"))

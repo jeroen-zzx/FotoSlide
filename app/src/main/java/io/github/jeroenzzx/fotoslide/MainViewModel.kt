@@ -14,6 +14,8 @@ import io.github.jeroenzzx.fotoslide.data.Album
 import io.github.jeroenzzx.fotoslide.data.AlbumCache
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.PhoneMedia
+import io.github.jeroenzzx.fotoslide.data.Place
+import io.github.jeroenzzx.fotoslide.data.ShareFiles
 import io.github.jeroenzzx.fotoslide.data.Show
 import io.github.jeroenzzx.fotoslide.data.SortSession
 import io.github.jeroenzzx.fotoslide.data.Source
@@ -67,6 +69,9 @@ sealed interface SignIn {
 
 data class Progress(val done: Int, val total: Int)
 
+/** Fetching originals to share. */
+data class Fetching(val done: Int, val total: Int, /** Null when the sizes aren't known. */ val percent: Int?)
+
 data class UiState(
     val account: CredentialStore.SavedAccount? = null,
     val signIn: SignIn = SignIn.Idle,
@@ -82,14 +87,17 @@ data class UiState(
     val albums: List<Album> = emptyList(),
     val hasAlbums: Boolean = true,
     val loading: Boolean = false,
-    /** Where the user was last time in this folder. */
-    val resumeId: String? = null,
+    /** Where the user is, or was last time, in this choice of photos. */
+    val place: Place? = null,
     val message: Message? = null,
     val progress: Progress? = null,
     /** Whether many photos are shown at once, or one to swipe. */
     val grid: Boolean = false,
     /** Album changes the server hasn't had yet. */
     val saving: Int = 0,
+    val fetching: Fetching? = null,
+    /** The share sheet to open, once everything is there. */
+    val share: Intent? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,6 +113,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var loadJob: Job? = null
     private var signInJob: Job? = null
+    private var shareJob: Job? = null
+    private val shareFiles = ShareFiles(application)
     private val albumCache = AlbumCache(File(app.filesDir, "albums.json"))
     private var albumsLoaded = false
     private var albumsLoadedAt = 0L
@@ -209,6 +219,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() {
         loadJob?.cancel()
+        cancelShare()
         val account = credentials.load()
         credentials.clear()
         forgetPlaces(Source.CLOUD)
@@ -218,6 +229,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(account = null, albums = emptyList(), folder = folderFor(it.source), show = showFor(it.source), session = SortSession(staged = it.session.staged)) }
         viewModelScope.launch(Dispatchers.IO) {
             account?.let { runCatching { client.revokeAppPassword(it) } }
+            shareFiles.clear()
             SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
         }
     }
@@ -232,7 +244,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun chooseFolder(folder: String) {
         val source = state.value.source
-        forgetPlaces(source)
         preferences.edit { putString(if (source == Source.CLOUD) KEY_CLOUD_FOLDER else KEY_PHONE_FOLDER, folder) }
         mutable.update { it.copy(folder = folder) }
         load(keepAlbums = true)
@@ -269,17 +280,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun messageShown() = mutable.update { it.copy(message = null) }
 
-    /** Remembers the photo the user swiped to. */
-    fun reached(entry: MediaEntry) {
-        preferences.edit { putString(resumeKey(state.value), entry.id) }
-        mutable.update { it.copy(resumeId = null) }
+    /** Remembers the photo the user got to. At the newest one there is nothing to go back to: newer ones come first. */
+    fun reached(entry: MediaEntry, isNewest: Boolean) {
+        val place = if (isNewest) null else Place(entry)
+        if (place == state.value.place) return
+        preferences.edit { putString(placeKey(state.value), place?.save()) }
+        mutable.update { it.copy(place = place) }
     }
 
     /** Each choice of photos has its own place to continue. */
-    private fun resumeKey(state: UiState) = "$RESUME${state.source.name}_${state.show.save()}"
+    private fun placeKey(state: UiState) = "$PLACE${state.source.name}_${state.folder}_${state.show.save()}"
 
     private fun forgetPlaces(source: Source) = preferences.edit {
-        preferences.all.keys.filter { it.startsWith("$RESUME${source.name}") }.forEach(::remove)
+        preferences.all.keys.filter { it.startsWith("$PLACE${source.name}") }.forEach(::remove)
     }
 
     // --- Loading ---
@@ -298,7 +311,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 hasAlbums = if (keep) it.hasAlbums else true,
                 loading = true,
                 listing = it.listing + 1,
-                resumeId = preferences.getString(resumeKey(now), null),
+                place = Place.from(preferences.getString(placeKey(now), null)),
             )
         }
         if (!keep) albumsLoaded = false
@@ -569,6 +582,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // --- Sharing ---
+
+    /** Hands photos and videos to another app: the originals, which come from the server first. */
+    fun share(entries: List<MediaEntry>) {
+        if (entries.isEmpty() || shareJob?.isActive == true) return
+        if (entries.size > MAX_SHARED) return show(Message(R.string.share_too_many, MAX_SHARED))
+        shareJob = viewModelScope.launch {
+            try {
+                attempt {
+                    fetch(entries.filter { it.source == Source.CLOUD })
+                    val intent = shareFiles.intent(entries)
+                    mutable.update { it.copy(share = intent) }
+                }
+            } finally {
+                mutable.update { it.copy(fetching = null) }
+            }
+        }
+    }
+
+    private suspend fun fetch(entries: List<MediaEntry>) = withContext(Dispatchers.IO) {
+        shareFiles.tidy()
+        val missing = entries.filterNot { shareFiles.target(it).exists() }
+        if (missing.isEmpty()) return@withContext
+        val account = credentials.load() ?: throw NextcloudHttpException(401)
+        val total = missing.sumOf { it.sizeBytes.coerceAtLeast(0) }
+        if (total + SPARE_BYTES > shareFiles.freeBytes) throw NoSpaceException()
+        val known = missing.all { it.sizeBytes > 0 }
+        var bytes = 0L
+        missing.forEachIndexed { index, entry ->
+            fun report() {
+                val percent = if (known) (bytes * 100 / total).toInt().coerceAtMost(100) else null
+                mutable.update { it.copy(fetching = Fetching(index, missing.size, percent)) }
+            }
+            report()
+            client.download(account, entry.location, shareFiles.target(entry)) { count ->
+                ensureActive()
+                val before = bytes * 100 / total.coerceAtLeast(1)
+                bytes += count
+                if (known && bytes * 100 / total != before) report()
+            }
+        }
+    }
+
+    fun cancelShare() {
+        shareJob?.cancel()
+    }
+
+    fun shareOpened() = mutable.update { it.copy(share = null) }
+
+    private class NoSpaceException : IOException()
+
     // --- Links for showing files ---
 
     fun preview(entry: MediaEntry, sizePx: Int): Any? = when (entry.source) {
@@ -616,6 +680,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             403 -> Message(R.string.error_forbidden)
             else -> Message(R.string.error_server, error.statusCode)
         }
+        is NoSpaceException -> Message(R.string.error_space)
         is IOException -> Message(R.string.error_unreachable)
         else -> Message(R.string.error_other)
     }
@@ -623,6 +688,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         const val THUMBNAIL = 256
         private const val PARALLEL_LISTINGS = 3
+        private const val MAX_SHARED = 100
+        private const val SPARE_BYTES = 100L * 1024 * 1024
         private const val LOGIN_TIMEOUT_MS = 20L * 60 * 1000
         private const val POLL_INTERVAL_MS = 2000L
         private const val KEY_SOURCE = "source"
@@ -631,7 +698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val ALBUMS_FRESH_MILLIS = 5 * 60_000L
         private const val KEY_GRID = "grid"
         private const val KEY_HIDDEN = "hidden_albums"
-        private const val RESUME = "resume_"
+        private const val PLACE = "place_"
         private const val KEY_ADVANCE = "advance"
         private const val KEY_CREATED = "created_folders"
     }
