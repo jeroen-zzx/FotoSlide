@@ -9,6 +9,13 @@ sealed interface Step {
     data class Removed(override val entry: MediaEntry, val albumId: String) : Step
     /** On the phone a file is in one folder, so sorting it again replaces the earlier choice. */
     data class MoveChanged(override val entry: MediaEntry, val before: String?, val after: String?) : Step
+    /** What was done to a selection at once, and is taken back at once. */
+    data class Several(val steps: List<Step>) : Step {
+        override val entry: MediaEntry get() = steps.first().entry
+    }
+
+    /** The changes to single files that make up this step. */
+    val parts: List<Step> get() = if (this is Several) steps else listOf(this)
 }
 
 /**
@@ -48,15 +55,17 @@ data class SortSession(
     fun restore(entry: MediaEntry): SortSession = copy(staged = staged.copy(trash = staged.trash - entry))
 
     /** Taps an album: puts the photo in it, or takes it out again. */
-    fun toggle(entry: MediaEntry, albumId: String): SortSession = when (entry.source) {
+    fun toggle(entry: MediaEntry, albumId: String): SortSession = toggle(entry, albumId, keepAll = false)
+
+    private fun toggle(entry: MediaEntry, albumId: String, keepAll: Boolean): SortSession = when (entry.source) {
         Source.CLOUD ->
-            if (entry.id in members[albumId].orEmpty()) member(entry, albumId, false).step(Step.Removed(entry, albumId))
-            else member(entry, albumId, true).step(Step.Added(entry, albumId))
+            if (entry.id in members[albumId].orEmpty()) member(entry, albumId, false).step(Step.Removed(entry, albumId), keepAll)
+            else member(entry, albumId, true).step(Step.Added(entry, albumId), keepAll)
         Source.PHONE -> {
             val before = staged.moves[entry]
             // Choosing the folder it is in already, or the same one again, means: leave it there.
             val after = albumId.takeIf { it != before && it != entry.folder }
-            move(entry, after).step(Step.MoveChanged(entry, before, after))
+            move(entry, after).step(Step.MoveChanged(entry, before, after), keepAll)
         }
     }
 
@@ -68,29 +77,67 @@ data class SortSession(
     /** The session with the last step taken back; the caller also undoes it on the server. */
     fun undo(): SortSession {
         val last = steps.lastOrNull() ?: return this
-        return when (last) {
-            is Step.Trashed -> restore(last.entry)
-            is Step.Added -> member(last.entry, last.albumId, false)
-            is Step.Removed -> member(last.entry, last.albumId, true)
-            is Step.MoveChanged -> move(last.entry, last.before)
+        return last.parts.asReversed().fold(this) { session, step ->
+            when (step) {
+                is Step.Trashed -> session.restore(step.entry)
+                is Step.Added -> session.member(step.entry, step.albumId, false)
+                is Step.Removed -> session.member(step.entry, step.albumId, true)
+                is Step.MoveChanged -> session.move(step.entry, step.before)
+                is Step.Several -> session
+            }
         }.copy(steps = steps.dropLast(1))
+    }
+
+    /** Trashes a selection, as one step. */
+    fun trashAll(selection: List<MediaEntry>): SortSession {
+        val fresh = selection.filter { (it.source to it.id) !in trashedIds }
+        val step = together(fresh.map(Step::Trashed)) ?: return this
+        return copy(staged = staged.copy(trash = staged.trash + fresh)).step(step)
+    }
+
+    /** Puts a selection in an album, or takes it out when all of it is in there already; one step. */
+    fun toggleAll(selection: List<MediaEntry>, albumId: String): SortSession {
+        val outside = selection.filter { albumId !in albumsOf(it) }
+        val changed = outside.ifEmpty { selection }.fold(copy(steps = emptyList())) { session, entry -> session.toggle(entry, albumId, keepAll = true) }
+        return copy(staged = changed.staged, members = changed.members).run { together(changed.steps)?.let(::step) ?: this }
+    }
+
+    /**
+     * What the grid shows. Unlike the swiping screen, which lets the user go back to a photo just
+     * sorted, it drops photos that no longer fit [show], so what is left is what there is to do.
+     */
+    fun remaining(show: Show): List<MediaEntry> {
+        if (show == Show.All) return visible
+        val sorted = if (show == Show.Unsorted) members.values.flatMapTo(HashSet()) { it } else emptySet()
+        val moving = staged.moves.keys.mapTo(HashSet(), MediaEntry::id)
+        return visible.filter { entry ->
+            when {
+                entry.source == Source.PHONE -> entry.id !in moving
+                show is Show.InAlbum -> entry.id in members[show.albumId].orEmpty()
+                else -> entry.id !in sorted
+            }
+        }
     }
 
     /** Forgets files that are now deleted or moved, so nothing about them can be undone. */
     fun finished(done: Collection<MediaEntry>): SortSession {
         val gone = done.mapTo(HashSet()) { it.source to it.id }
         fun MediaEntry.isGone() = (source to id) in gone
+        val goneFromCloud = done.filter { it.source == Source.CLOUD }.mapTo(HashSet(), MediaEntry::id)
         return copy(
+            members = members.mapValues { (_, ids) -> ids - goneFromCloud },
             entries = entries.filterNot { it.isGone() },
             staged = Staged(staged.trash.filterNot { it.isGone() }, staged.moves.filterKeys { !it.isGone() }),
-            steps = steps.filterNot { it.entry.isGone() },
+            steps = steps.mapNotNull { step -> together(step.parts.filterNot { it.entry.isGone() }) },
         )
     }
 
     private fun move(entry: MediaEntry, folder: String?): SortSession =
         copy(staged = staged.copy(moves = if (folder == null) staged.moves - entry else staged.moves + (entry to folder)))
 
-    private fun step(step: Step) = copy(steps = (steps + step).takeLast(MAX_STEPS))
+    private fun together(parts: List<Step>): Step? = if (parts.size > 1) Step.Several(parts) else parts.firstOrNull()
+
+    private fun step(step: Step, keepAll: Boolean = false) = copy(steps = (steps + step).let { if (keepAll) it else it.takeLast(MAX_STEPS) })
 
     private companion object {
         const val MAX_STEPS = 200

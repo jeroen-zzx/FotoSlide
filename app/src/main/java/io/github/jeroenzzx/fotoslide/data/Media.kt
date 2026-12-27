@@ -42,6 +42,27 @@ data class MediaEntry(
     }
 }
 
+/** Which photos are up for sorting. */
+sealed interface Show {
+    data object Unsorted : Show
+    data object All : Show
+    data class InAlbum(val albumId: String) : Show
+
+    fun save(): String = when (this) {
+        Unsorted -> "unsorted"
+        All -> "all"
+        is InAlbum -> "album:$albumId"
+    }
+
+    companion object {
+        fun from(saved: String?): Show = when {
+            saved == "all" -> All
+            saved != null && saved.startsWith("album:") -> InAlbum(saved.removePrefix("album:"))
+            else -> Unsorted
+        }
+    }
+}
+
 /** An album to sort into: a Nextcloud Photos album, or a folder on the phone. */
 data class Album(
     /** The album's WebDAV path, or the phone folder such as `Pictures/Holiday/`. */

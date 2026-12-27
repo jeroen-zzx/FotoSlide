@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,10 +44,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,15 +70,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.jeroenzzx.fotoslide.MainViewModel
+import io.github.jeroenzzx.fotoslide.Message
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.UiState
 import io.github.jeroenzzx.fotoslide.data.Album
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.Source
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** From this width, as on an unfolded phone, the albums stand beside the photo. */
 private val WIDE = 600.dp
@@ -101,11 +105,17 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     val scope = rememberCoroutineScope()
     val visible = state.session.visible
     val latest by rememberUpdatedState(visible)
-    val pager = rememberPagerState { latest.size }
+    val pager = key(state.listing) { rememberPagerState { latest.size } }
     val entry = visible.getOrNull(pager.currentPage)
-    var zoomed by remember { mutableStateOf(false) }
-    var restored by remember { mutableStateOf<String?>(null) }
+    var zoomed by remember(state.listing) { mutableStateOf(false) }
+    var restored by remember(state.listing) { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
+    val gridState = key(state.listing) { rememberLazyGridState() }
+    val remaining = remember(state.session, state.show, state.grid) { if (state.grid) state.session.remaining(state.show) else emptyList() }
+    var picked by rememberSaveable(state.listing, stateSaver = pickedSaver) { mutableStateOf(emptySet()) }
+    // A photo that left the grid is no longer selected.
+    val selection = remember(remaining, picked) { remaining.filter { it.id in picked } }
+    BackHandler(selection.isNotEmpty()) { picked = emptySet() }
 
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.drop(1).collect { page -> latest.getOrNull(page)?.let(model::reached) }
@@ -113,10 +123,13 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
 
     fun undo() {
         restored = model.undo()?.id
+        if (state.grid) picked = emptySet()
     }
     // Waits until the pager has the list with the photo back in it: before that, its page number
     // would still be the one of another photo.
-    LaunchedEffect(restored, visible) {
+    LaunchedEffect(restored, visible, state.grid) {
+        // In the grid a photo that comes back is simply there again.
+        if (state.grid) return@LaunchedEffect Unit.also { restored = null }
         val index = visible.indexOfFirst { it.id == restored }
         if (index >= 0) {
             pager.scrollToPage(index)
@@ -125,6 +138,12 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     }
 
     fun sort(album: Album) {
+        if (state.grid) {
+            if (selection.isEmpty()) return model.show(Message(R.string.select_first))
+            model.toggleAll(selection, album.id)
+            picked = emptySet()
+            return
+        }
         val photo = entry ?: return
         val page = pager.currentPage
         if (model.toggle(photo, album.id) && state.advance && page < visible.lastIndex) {
@@ -133,20 +152,53 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TopRow(model, state, open, ::undo)
+        if (selection.isEmpty()) {
+            TopRow(model, state, open, ::undo) {
+                if (!state.grid) {
+                    val index = state.session.remaining(state.show).indexOfFirst { it.id == entry?.id }
+                    if (index >= 0) scope.launch { gridState.scrollToItem(index) }
+                }
+                model.setGrid(!state.grid)
+            }
+        } else {
+            SelectionRow(selection.size, { picked = emptySet() }, { picked = remaining.mapTo(HashSet(), MediaEntry::id) }) {
+                model.trashAll(selection)
+                picked = emptySet()
+            }
+        }
+        if (state.saving > 0) {
+            Text(
+                pluralStringResource(R.plurals.saving, state.saving, state.saving), Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (state.source == Source.PHONE && !allowed) {
             Notice(stringResource(R.string.allow_photos)) {
                 Button({ ask.launch(photoPermissions) }) { Text(stringResource(R.string.allow)) }
             }
             return@Column
         }
+        val insideIds = remember(state.session, state.grid, entry, selection) {
+            when {
+                !state.grid -> entry?.let(state.session::albumsOf).orEmpty()
+                selection.isEmpty() -> emptySet()
+                // Only the albums that hold the whole selection.
+                else -> selection.map(state.session::albumsOf).reduce { all, one -> all intersect one }
+            }
+        }
+        val inside = state.albums.filter { it.id in insideIds }.joinToString { it.name }
+        val bar = state.albums.filter { it.id !in state.hidden }
         BoxWithConstraints(Modifier.weight(1f)) {
             val wide = maxWidth >= WIDE
             val photo: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
-                            visible.isNotEmpty() -> HorizontalPager(
+                            state.grid && remaining.isNotEmpty() -> PhotoGrid(model, remaining, picked, gridState, { picked = it }) { opened ->
+                                restored = opened.id
+                                model.setGrid(false)
+                            }
+                            !state.grid && visible.isNotEmpty() -> HorizontalPager(
                                 state = pager,
                                 key = { latest.getOrNull(it)?.id ?: it },
                                 beyondViewportPageCount = 1,
@@ -158,21 +210,21 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                             }
                             state.loading -> Notice(stringResource(R.string.loading)) { CircularProgressIndicator() }
                             else -> Notice(stringResource(R.string.nothing_left), stringResource(R.string.nothing_left_hint)) {
-                                Button({ open(Screen.SETTINGS) }) { Text(stringResource(R.string.settings)) }
+                                Button({ open(Screen.SHOW) }) { Text(stringResource(R.string.show_title)) }
                             }
                         }
                         val resumeAt = remember(visible, state.resumeId) { visible.indexOfFirst { it.id == state.resumeId } }
-                        if (resumeAt > 0 && pager.currentPage == 0) {
+                        if (!state.grid && resumeAt > 0 && pager.currentPage == 0) {
                             FilledTonalButton(
                                 { scope.launch { pager.scrollToPage(resumeAt) } },
                                 Modifier.align(Alignment.TopCenter).padding(8.dp),
                             ) { Text(stringResource(R.string.continue_where)) }
                         }
                     }
-                    Caption(entry, pager.currentPage, visible.size, state.loading)
+                    if (state.grid) GridCaption(remaining, gridState, state.loading)
+                    else Caption(entry, pager.currentPage, visible.size, state.loading, inside)
                 }
             }
-            val inside = entry?.let(state.session::albumsOf).orEmpty()
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     photo(Modifier.weight(1f))
@@ -182,12 +234,15 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item { NewAlbum(Modifier.fillMaxWidth(), state.hasAlbums) { naming = true } }
-                        items(state.albums, key = Album::id) { AlbumButton(model, it, it.id in inside, Modifier.fillMaxWidth()) { sort(it) } }
+                        if (state.albums.isNotEmpty()) item { ChooseAlbums(Modifier.fillMaxWidth()) { open(Screen.BAR) } }
+                        items(bar, key = Album::id) { AlbumButton(model, it, it.id in insideIds, Modifier.fillMaxWidth()) { sort(it) } }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     photo(Modifier.weight(1f))
+                    // Without a selection the grid gets the room.
+                    if (state.grid && selection.isEmpty()) return@Column
                     LazyHorizontalGrid(
                         GridCells.Fixed(2),
                         Modifier.fillMaxWidth().height(136.dp).background(MaterialTheme.colorScheme.surfaceContainer),
@@ -196,33 +251,38 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item { NewAlbum(Modifier.width(160.dp), state.hasAlbums) { naming = true } }
-                        items(state.albums, key = Album::id) { AlbumButton(model, it, it.id in inside, Modifier.width(160.dp)) { sort(it) } }
+                        if (state.albums.isNotEmpty()) item { ChooseAlbums(Modifier.width(160.dp)) { open(Screen.BAR) } }
+                        items(bar, key = Album::id) { AlbumButton(model, it, it.id in insideIds, Modifier.width(160.dp)) { sort(it) } }
                     }
                 }
             }
         }
     }
-    if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) { model.createAlbum(it, entry) }
+    if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) {
+        model.createAlbum(it, if (state.grid) selection else listOfNotNull(entry))
+        picked = emptySet()
+    }
 }
 
 @Composable
-private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit, undo: () -> Unit) {
-    var choosing by remember { mutableStateOf(false) }
+private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit, undo: () -> Unit, switchView: () -> Unit) {
     var more by remember { mutableStateOf(false) }
     val waiting = state.session.staged.run { trash.size + moves.size }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            TextButton({ choosing = true }) {
-                Text("${stringResource(state.source.label)} ▾", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            }
-            DropdownMenu(choosing, { choosing = false }) {
-                Source.entries.forEach { source ->
-                    DropdownMenuItem({ Text(stringResource(source.label)) }, {
-                        choosing = false
-                        if (source != state.source) model.chooseSource(source)
-                    })
-                }
-            }
+        Column(
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { open(Screen.SHOW) }.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(stringResource(state.source.label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${state.show.label(state.albums)} ▾", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+            )
+        }
+        IconButton(switchView) {
+            Icon(
+                painterResource(if (state.grid) R.drawable.ic_swipe else R.drawable.ic_grid),
+                stringResource(if (state.grid) R.string.view_swipe else R.string.view_grid),
+            )
         }
         IconButton(undo, enabled = state.session.steps.isNotEmpty()) {
             Icon(painterResource(R.drawable.ic_undo), stringResource(R.string.undo))
@@ -235,6 +295,7 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
             IconButton({ more = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.settings)) }
             DropdownMenu(more, { more = false }) {
                 if (state.source == Source.CLOUD) DropdownMenuItem({ Text(stringResource(R.string.albums)) }, { more = false; open(Screen.ALBUMS) })
+                DropdownMenuItem({ Text(stringResource(R.string.refresh)) }, { more = false; model.load() })
                 DropdownMenuItem({ Text(stringResource(R.string.settings)) }, { more = false; open(Screen.SETTINGS) })
             }
         }
@@ -244,11 +305,17 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
 val Source.label: Int get() = if (this == Source.CLOUD) R.string.source_cloud else R.string.source_phone
 
 @Composable
-private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean) {
+private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean, albums: String) {
     if (entry == null) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        val style = MaterialTheme.typography.bodyMedium
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    // Always there, so the photo doesn't jump when it is put in an album. It also names albums
+    // that aren't in the bar.
+    Text(
+        albums, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
+        style = style, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)), style = style, color = color)
         Text(stringResource(if (loading) R.string.position_loading else R.string.position, page + 1, total), style = style, color = color)
     }
@@ -265,6 +332,16 @@ private fun NewAlbum(modifier: Modifier, enabled: Boolean, onClick: () -> Unit) 
         Icon(painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.primary)
         Text(stringResource(R.string.new_album), color = MaterialTheme.colorScheme.primary, maxLines = 1, style = MaterialTheme.typography.labelLarge)
     }
+}
+
+@Composable
+private fun ChooseAlbums(modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Icon(painterResource(R.drawable.ic_album), null, tint = MaterialTheme.colorScheme.primary)
+    Text(stringResource(R.string.bar_choose), color = MaterialTheme.colorScheme.primary, maxLines = 1, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable

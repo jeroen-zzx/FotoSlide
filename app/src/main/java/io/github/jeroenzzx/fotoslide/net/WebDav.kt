@@ -77,6 +77,13 @@ object SearchRequest {
         return search(FILE_PROPS, userId, folder, where, orderBy, limit)
     }
 
+    /** The files with these IDs, wherever they are in the user's own folders, newest first. */
+    fun byId(userId: String, fileIds: List<String>): String {
+        val ids = fileIds.map { "<d:eq><d:prop><oc:fileid/></d:prop><d:literal>${xmlEscape(it)}</d:literal></d:eq>" }
+        val where = ids.singleOrNull() ?: ids.joinToString("", "<d:or>", "</d:or>")
+        return search(FILE_PROPS, userId, "/", where, "<d:order><d:prop><d:getlastmodified/></d:prop><d:descending/></d:order>", UNLIMITED)
+    }
+
     /** Every folder under [folder] with its etag, in one request (#15). Not [folder] itself. */
     fun folders(userId: String, folder: String): String = search(
         "<d:getetag/><d:resourcetype/>", userId, folder,

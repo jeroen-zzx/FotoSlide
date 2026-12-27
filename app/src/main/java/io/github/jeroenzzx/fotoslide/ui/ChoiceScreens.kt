@@ -1,0 +1,160 @@
+package io.github.jeroenzzx.fotoslide.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import io.github.jeroenzzx.fotoslide.MainViewModel
+import io.github.jeroenzzx.fotoslide.R
+import io.github.jeroenzzx.fotoslide.UiState
+import io.github.jeroenzzx.fotoslide.data.Album
+import io.github.jeroenzzx.fotoslide.data.Show
+import io.github.jeroenzzx.fotoslide.data.Source
+
+/** With fewer albums than this, a search field only takes up room. */
+private const val SEARCH_FROM = 8
+
+@Composable
+fun Show.label(albums: List<Album>): String = when (this) {
+    Show.Unsorted -> stringResource(R.string.show_unsorted)
+    Show.All -> stringResource(R.string.show_all)
+    is Show.InAlbum -> albums.firstOrNull { it.id == albumId }?.name ?: stringResource(R.string.show_album)
+}
+
+/** Chooses which photos to go through: unsorted, all, or those in one album. */
+@Composable
+fun ShowScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
+    fun choose(show: Show) {
+        if (show != state.show) model.choose(show)
+        onDone()
+    }
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        BackBar(stringResource(R.string.show_title), onDone)
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Source.entries.forEach { source ->
+                FilterChip(source == state.source, { if (source != state.source) model.chooseSource(source) }, { Text(stringResource(source.label)) })
+            }
+        }
+        var search by rememberSaveable { mutableStateOf("") }
+        SearchField(state.albums, search) { search = it }
+        LazyColumn {
+            if (search.isBlank()) {
+                item { ChoiceRow(stringResource(R.string.show_unsorted), stringResource(R.string.show_unsorted_hint), state.show == Show.Unsorted) { choose(Show.Unsorted) } }
+                item { ChoiceRow(stringResource(R.string.show_all), null, state.show == Show.All) { choose(Show.All) } }
+                item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            }
+            items(state.albums.matching(search), key = Album::id) { album ->
+                val show = Show.InAlbum(album.id)
+                AlbumRow(model, state, album, { choose(show) }) {
+                    if (state.show == show) Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
+/** Chooses which albums are in the bar to sort with. */
+@Composable
+fun BarScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        BackBar(stringResource(R.string.bar_title), onDone)
+        var search by rememberSaveable { mutableStateOf("") }
+        Text(stringResource(R.string.bar_hint), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SearchField(state.albums, search) { search = it }
+        val found = state.albums.matching(search)
+        // These act on what the search found, so "2015" and then "Hide all" does a whole year.
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton({ model.setInBar(found.map(Album::id), true) }) { Text(stringResource(R.string.bar_show_all, found.size)) }
+            TextButton({ model.setInBar(found.map(Album::id), false) }) { Text(stringResource(R.string.bar_hide_all, found.size)) }
+        }
+        LazyColumn {
+            items(found, key = Album::id) { album ->
+                val shown = album.id !in state.hidden
+                AlbumRow(model, state, album, { model.setInBar(listOf(album.id), !shown) }) {
+                    Switch(shown, { model.setInBar(listOf(album.id), it) })
+                }
+            }
+        }
+    }
+}
+
+internal fun List<Album>.matching(search: String) = search.trim().let { text -> filter { it.name.contains(text, ignoreCase = true) } }
+
+@Composable
+internal fun SearchField(albums: List<Album>, text: String, onChange: (String) -> Unit) {
+    if (albums.size < SEARCH_FROM) return
+    OutlinedTextField(
+        text, onChange, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        label = { Text(stringResource(R.string.search_albums)) }, singleLine = true,
+    )
+}
+
+@Composable
+private fun ChoiceRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title)
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (selected) Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun AlbumRow(model: MainViewModel, state: UiState, album: Album, onClick: () -> Unit, end: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(R.drawable.ic_album), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        AsyncImage(model.cover(album), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+    Column(Modifier.weight(1f)) {
+        Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val size = state.session.members[album.id]?.size ?: album.count
+        Text(
+            pluralStringResource(R.plurals.count_photos, size, size),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    end()
+}

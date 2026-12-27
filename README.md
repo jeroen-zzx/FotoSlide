@@ -5,8 +5,10 @@ Sort the photos on your own Nextcloud into albums by swiping. An open-source And
 *Nederlands: sorteer de foto's op je eigen Nextcloud in albums door te swipen. De app is er in het Nederlands en Engels.*
 
 - **Swipe left or right** to go through your photos and videos, **tap an album** to sort, **swipe up** to delete.
+- Or switch to the **grid** to select many at once: hold a photo and slide on, then tap an album or the bin.
 - Everything can be undone. Photos you swipe away wait in a review list; nothing is deleted until you confirm, and then it goes to Nextcloud's trash bin.
-- Shows only photos that aren't in an album yet, or all of them. Continue where you were last time.
+- Choose what to go through: photos that aren't in any album yet, all photos, or one album. Continue where you were last time.
+- Choose which albums are in the bar to sort with, and hide the ones you no longer add to.
 - Manage Nextcloud Photos albums: create, rename, delete, take photos out. Photos stay in the folder they are in.
 - Also sorts photos on the phone itself; there an album is a folder.
 - On an unfolded foldable or a tablet the albums stand beside the photo.

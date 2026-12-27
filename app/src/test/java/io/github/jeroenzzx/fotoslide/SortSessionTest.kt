@@ -1,6 +1,8 @@
 package io.github.jeroenzzx.fotoslide
 
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
+import io.github.jeroenzzx.fotoslide.data.PhoneMedia
+import io.github.jeroenzzx.fotoslide.data.Show
 import io.github.jeroenzzx.fotoslide.data.SortSession
 import io.github.jeroenzzx.fotoslide.data.Source
 import io.github.jeroenzzx.fotoslide.data.Staged
@@ -55,6 +57,9 @@ class SortSessionTest {
     fun `finished files are gone for good`() {
         val session = SortSession().append(listOf(cloud("1"), cloud("2"))).trash(cloud("1")).finished(listOf(cloud("1")))
         assertEquals(session, session.undo())
+        val inAlbum = SortSession(members = mapOf("a" to setOf("1", "2")))
+        assertEquals(setOf("2"), inAlbum.finished(listOf(cloud("1"))).members["a"])
+        assertEquals(setOf("1", "2"), inAlbum.finished(listOf(phone("1"))).members["a"])
         assertEquals(listOf("2"), session.entries.map { it.id })
     }
 
@@ -64,6 +69,54 @@ class SortSessionTest {
         val session = SortSession(staged = Staged(moves = mapOf(phone("1") to "Pictures/A/"))).append(listOf(changed)).append(listOf(changed))
         assertEquals(1, session.entries.size)
         assertEquals(setOf("Pictures/A/"), session.albumsOf(changed))
+    }
+
+    @Test
+    fun `chooses phone files that are unsorted, all, or in one album`() {
+        val files = listOf("DCIM/Camera/", "Pictures/A/", "Download/").mapIndexed { i, folder -> phone("$i").copy(folder = folder) }
+        val albums = PhoneMedia.albums(files, emptyList())
+        fun ids(show: Show, folder: String) = PhoneMedia.select(files, show, folder, albums).map { it.id }
+        assertEquals(listOf("0", "2"), ids(Show.Unsorted, "/"))
+        assertEquals(listOf("0"), ids(Show.Unsorted, "DCIM/Camera/"))
+        assertEquals(listOf("0", "1", "2"), ids(Show.All, "/"))
+        assertEquals(listOf("1"), ids(Show.InAlbum("Pictures/A/"), "DCIM/Camera/"))
+        for (show in listOf(Show.Unsorted, Show.All, Show.InAlbum("/x/all"))) assertEquals(show, Show.from(show.save()))
+    }
+
+    @Test
+    fun `a selection is sorted, and taken back, in one step`() {
+        val photos = (1..300).map { cloud("$it") }
+        val start = SortSession(members = mapOf("a" to setOf("1"))).append(photos)
+        val added = start.toggleAll(photos, "a")
+        assertEquals(1, added.steps.size)
+        assertEquals(300, added.members.getValue("a").size)
+        // The photo that was in the album before stays in it.
+        assertEquals(setOf("1"), added.undo().members["a"])
+        assertTrue(added.toggleAll(photos, "a").members.getValue("a").isEmpty())
+        assertEquals(added.members, added.toggleAll(photos, "a").undo().members)
+        assertEquals(start, start.toggleAll(emptyList(), "a"))
+    }
+
+    @Test
+    fun `a selection is trashed in one step, and finished files leave that step`() {
+        val photos = listOf(cloud("1"), cloud("2"), cloud("3"))
+        val trashed = SortSession().append(photos).trash(cloud("1")).trashAll(photos)
+        assertTrue(trashed.visible.isEmpty())
+        assertEquals(3, trashed.staged.trash.size)
+        assertEquals(listOf("2", "3"), trashed.undo().visible.map { it.id })
+        assertEquals(listOf("3"), trashed.finished(listOf(cloud("1"), cloud("2"))).undo().visible.map { it.id })
+    }
+
+    @Test
+    fun `the grid keeps only what still fits the choice`() {
+        val session = SortSession(members = mapOf("a" to setOf("1"))).append(listOf(cloud("1"), cloud("2"), cloud("3")))
+        fun ids(session: SortSession, show: Show) = session.remaining(show).map { it.id }
+        assertEquals(listOf("2", "3"), ids(session, Show.Unsorted))
+        assertEquals(listOf("1"), ids(session, Show.InAlbum("a")))
+        assertEquals(listOf("1", "2", "3"), ids(session, Show.All))
+        val local = SortSession().append(listOf(phone("1"), phone("2")))
+        assertEquals(listOf("2"), ids(local.toggleAll(listOf(phone("1")), "Pictures/A/"), Show.Unsorted))
+        assertEquals(listOf("1", "2"), ids(local.toggleAll(listOf(phone("1")), "Pictures/A/").undo(), Show.Unsorted))
     }
 
     @Test

@@ -29,7 +29,7 @@
     <string name="position">%1$d van %2$d</string>
     <string name="position_loading">%1$d van %2$d+</string>
     <string name="nothing_left">Hier valt niets meer te sorteren</string>
-    <string name="nothing_left_hint">Kies een andere map bij de instellingen, of toon ook foto\'s die al in een album zitten.</string>
+    <string name="nothing_left_hint">Kies andere foto\'s om door te lopen, of een andere map bij de instellingen.</string>
     <string name="continue_where">Verder waar je was</string>
     <string name="undo">Ongedaan maken</string>
     <string name="review">Te verwijderen of verplaatsen: %1$d</string>
@@ -74,11 +74,38 @@
     <string name="remove_from_album">%1$d uit het album halen</string>
     <string name="setting_folder">Map om te sorteren</string>
     <string name="whole_cloud">Alle mappen</string>
-    <string name="setting_unsorted">Alleen foto\'s zonder album</string>
     <string name="setting_advance">Na het sorteren naar de volgende foto</string>
     <string name="sign_out">Uitloggen</string>
     <string name="sign_out_message">Uitloggen bij %1$s? Foto\'s die klaarstaan om van Nextcloud te verwijderen blijven bewaard.</string>
     <string name="about">FotoSlide %1$s. Open source, GPL-3.0.</string>
     <string name="choose_folder">Deze map kiezen</string>
     <string name="no_subfolders">Geen mappen hierin</string>
+    <string name="show_title">Welke foto\'s?</string>
+    <string name="show_unsorted">Ongesorteerd</string>
+    <string name="show_unsorted_hint">Foto\'s die nog in geen enkel album zitten</string>
+    <string name="show_all">Alle foto\'s</string>
+    <string name="show_album">Album</string>
+    <string name="refresh">Vernieuwen</string>
+    <string name="search_albums">Albums zoeken</string>
+    <string name="bar_choose">Kies albums</string>
+    <string name="bar_title">Albums in de balk</string>
+    <string name="bar_hint">Verborgen albums blijven gewoon bestaan; ze staan alleen niet in de balk.</string>
+    <string name="bar_show_all">Alles tonen (%1$d)</string>
+    <string name="bar_hide_all">Alles verbergen (%1$d)</string>
+    <string name="bar_show">Tonen in de balk</string>
+    <string name="bar_hide">Verbergen uit de balk</string>
+    <string name="album_options">Opties voor %1$s</string>
+    <string name="view_grid">Als raster tonen</string>
+    <string name="view_swipe">Eén voor één vegen</string>
+    <string name="select_first">Selecteer eerst foto\'s: houd er één ingedrukt en schuif door voor meer.</string>
+    <string name="select_all">Alles</string>
+    <string name="select_none">Selectie wissen</string>
+    <plurals name="selected">
+        <item quantity="one">%1$d geselecteerd</item>
+        <item quantity="other">%1$d geselecteerd</item>
+    </plurals>
+    <plurals name="saving">
+        <item quantity="one">%1$d wijziging opslaan…</item>
+        <item quantity="other">%1$d wijzigingen opslaan…</item>
+    </plurals>
 </resources>

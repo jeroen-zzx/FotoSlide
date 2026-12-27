@@ -1,0 +1,216 @@
+package io.github.jeroenzzx.fotoslide.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import io.github.jeroenzzx.fotoslide.MainViewModel
+import io.github.jeroenzzx.fotoslide.R
+import io.github.jeroenzzx.fotoslide.data.MediaEntry
+import java.text.DateFormat
+import java.util.Date
+
+/** Keeps the selection when the phone is folded; a huge one would not fit in the saved state. */
+val pickedSaver = listSaver<Set<String>, String>(save = { if (it.size <= 2000) it.toList() else emptyList() }, restore = { it.toSet() })
+
+/**
+ * Many photos at once. A tap opens one, or once some are selected, adds it to them or takes it out.
+ * Holding one selects it, and moving on without letting go selects everything in between; at the
+ * top or bottom edge the grid scrolls along.
+ */
+@Composable
+fun PhotoGrid(
+    model: MainViewModel, entries: List<MediaEntry>, picked: Set<String>, state: LazyGridState, onPick: (Set<String>) -> Unit, onOpen: (MediaEntry) -> Unit,
+) {
+    val shown by rememberUpdatedState(entries)
+    val current by rememberUpdatedState(picked)
+    val pick by rememberUpdatedState(onPick)
+    val openPhoto by rememberUpdatedState(onOpen)
+    val haptics = LocalHapticFeedback.current
+
+    var from by remember { mutableStateOf<Int?>(null) }
+    var before by remember { mutableStateOf(emptySet<String>()) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var scroll by remember { mutableFloatStateOf(0f) }
+
+    // The grid has no padding of its own, so its items are placed in the finger's coordinates.
+    fun indexAt(position: Offset): Int? = state.layoutInfo.visibleItemsInfo.firstOrNull {
+        position.x >= it.offset.x && position.x < it.offset.x + it.size.width && position.y >= it.offset.y && position.y < it.offset.y + it.size.height
+    }?.index?.takeIf { it in shown.indices }
+
+    fun extend() {
+        val start = from ?: return
+        val end = indexAt(finger) ?: return
+        val range = shown.subList(minOf(start, end), minOf(maxOf(start, end) + 1, shown.size))
+        pick(before + range.map(MediaEntry::id))
+    }
+
+    fun tap(entry: MediaEntry) = when {
+        current.isEmpty() -> openPhoto(entry)
+        entry.id in current -> pick(current - entry.id)
+        else -> pick(current + entry.id)
+    }
+
+    val scrolling by remember { derivedStateOf { scroll != 0f } }
+    LaunchedEffect(scrolling) {
+        while (scrolling) {
+            withFrameNanos { }
+            state.scrollBy(scroll)
+            extend()
+        }
+    }
+
+    LazyVerticalGrid(
+        GridCells.Adaptive(104.dp),
+        Modifier.fillMaxSize().padding(horizontal = 4.dp)
+            .pointerInput(state) {
+                // Letting go after holding is no tap.
+                var pressedAt = 0L
+                detectTapGestures(
+                    onPress = { pressedAt = System.nanoTime() },
+                    onTap = { position ->
+                        val held = System.nanoTime() - pressedAt >= viewConfiguration.longPressTimeoutMillis * 1_000_000
+                        if (!held) indexAt(position)?.let { tap(shown[it]) }
+                    },
+                )
+            }
+            .pointerInput(state) {
+                val edge = 56.dp.toPx()
+                val speed = 14.dp.toPx()
+                fun stop() {
+                    from = null
+                    scroll = 0f
+                }
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { position ->
+                        finger = position
+                        before = current
+                        from = indexAt(position)
+                        if (from != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        extend()
+                    },
+                    onDragEnd = ::stop,
+                    onDragCancel = ::stop,
+                    onDrag = { change, _ ->
+                        change.consume()
+                        finger = change.position
+                        scroll = when {
+                            from == null -> 0f
+                            finger.y < edge -> -speed * (1 - finger.y / edge).coerceIn(0f, 1f)
+                            finger.y > size.height - edge -> speed * (1 - (size.height - finger.y) / edge).coerceIn(0f, 1f)
+                            else -> 0f
+                        }
+                        extend()
+                    },
+                )
+            },
+        state = state,
+        // Otherwise the grid takes the finger back to scroll, and the selection stops growing.
+        userScrollEnabled = from == null,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        items(entries, key = MediaEntry::id) { entry ->
+            Cell(model, entry, entry.id in picked, { tap(entry) }) { pick(current + entry.id) }
+        }
+    }
+}
+
+@Composable
+private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.aspectRatio(1f).background(colors.surfaceContainerHigh)
+            // Touch is handled by the grid as a whole; this is for screen readers.
+            .semantics(mergeDescendants = true) {
+                contentDescription = entry.name
+                selected = isPicked
+                onClick { onTap(); true }
+                onLongClick { onHold(); true }
+            },
+    ) {
+        AsyncImage(model.preview(entry, MainViewModel.THUMBNAIL), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (entry.isVideo) Icon(painterResource(R.drawable.ic_play), null, Modifier.align(Alignment.TopEnd).padding(4.dp))
+        if (isPicked) {
+            Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = 0.25f)).border(4.dp, colors.primary))
+            Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(24.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), tint = colors.onPrimary)
+            }
+        }
+    }
+}
+
+/** Stands in for the top row while photos are selected. */
+@Composable
+fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onTrash: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClear) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.select_none)) }
+        Text(pluralStringResource(R.plurals.selected, count, count), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        TextButton(onAll) { Text(stringResource(R.string.select_all)) }
+        IconButton(onTrash) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** The date at the top of the grid, and how much there is. */
+@Composable
+fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolean) {
+    val first by remember(state) { derivedStateOf { state.firstVisibleItemIndex } }
+    val entry = entries.getOrNull(first) ?: return
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)), style = style, color = color)
+        val count = pluralStringResource(R.plurals.count_photos, entries.size, entries.size)
+        Text(if (loading) "$count…" else count, style = style, color = color)
+    }
+}

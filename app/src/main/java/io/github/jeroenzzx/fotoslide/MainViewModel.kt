@@ -13,6 +13,7 @@ import coil3.SingletonImageLoader
 import io.github.jeroenzzx.fotoslide.data.Album
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.PhoneMedia
+import io.github.jeroenzzx.fotoslide.data.Show
 import io.github.jeroenzzx.fotoslide.data.SortSession
 import io.github.jeroenzzx.fotoslide.data.Source
 import io.github.jeroenzzx.fotoslide.data.Staged
@@ -70,7 +71,11 @@ data class UiState(
     val signIn: SignIn = SignIn.Idle,
     val source: Source = Source.CLOUD,
     val folder: String = "/",
-    val onlyUnsorted: Boolean = true,
+    val show: Show = Show.Unsorted,
+    /** Goes up with every new list of photos, so the screen starts at its first one. */
+    val listing: Int = 0,
+    /** Albums left out of the bar to sort with. */
+    val hidden: Set<String> = emptySet(),
     val advance: Boolean = true,
     val session: SortSession = SortSession(),
     val albums: List<Album> = emptyList(),
@@ -80,6 +85,10 @@ data class UiState(
     val resumeId: String? = null,
     val message: Message? = null,
     val progress: Progress? = null,
+    /** Whether many photos are shown at once, or one to swipe. */
+    val grid: Boolean = false,
+    /** Album changes the server hasn't had yet. */
+    val saving: Int = 0,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,6 +104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var loadJob: Job? = null
     private var signInJob: Job? = null
+    private var albumsLoaded = false
 
     /** Album changes go to the server one by one, in the order the user made them. */
     private val changes = Channel<AlbumChange>(Channel.UNLIMITED)
@@ -102,7 +112,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private data class AlbumChange(val entry: MediaEntry, val albumId: String, val add: Boolean)
 
     init {
-        viewModelScope.launch { for (change in changes) apply(change) }
+        viewModelScope.launch {
+            for (change in changes) {
+                apply(change)
+                mutable.update { it.copy(saving = it.saving - 1) }
+            }
+        }
         // What is staged survives the app being closed; nothing is deleted or moved until confirmed.
         viewModelScope.launch {
             state.map { it.session.staged }.distinctUntilChanged().drop(1).collect { staged ->
@@ -123,11 +138,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             account = credentials.account(),
             source = source,
             folder = folderFor(source),
-            onlyUnsorted = preferences.getBoolean(KEY_UNSORTED, true),
+            show = showFor(source),
+            hidden = preferences.getStringSet(KEY_HIDDEN, null).orEmpty().toSet(),
             advance = preferences.getBoolean(KEY_ADVANCE, true),
             session = SortSession(staged = staged),
+            grid = preferences.getBoolean(KEY_GRID, false),
         )
     }
+
+    private fun showFor(source: Source): Show = Show.from(preferences.getString(showKey(source), null))
+
+    private fun showKey(source: Source) = "show_${source.name}"
 
     private fun folderFor(source: Source): String = when (source) {
         Source.CLOUD -> preferences.getString(KEY_CLOUD_FOLDER, null) ?: "/"
@@ -187,8 +208,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadJob?.cancel()
         val account = credentials.load()
         credentials.clear()
-        preferences.edit { remove(KEY_CLOUD_FOLDER).remove(resumeKey(Source.CLOUD)) }
-        mutable.update { it.copy(account = null, albums = emptyList(), folder = folderFor(it.source), session = SortSession(staged = it.session.staged)) }
+        forgetPlaces(Source.CLOUD)
+        saveHidden(state.value.hidden.filterNot { it.startsWith("/") }.toSet())
+        preferences.edit { remove(KEY_CLOUD_FOLDER).remove(showKey(Source.CLOUD)) }
+        mutable.update { it.copy(account = null, albums = emptyList(), folder = folderFor(it.source), show = showFor(it.source), session = SortSession(staged = it.session.staged)) }
         viewModelScope.launch(Dispatchers.IO) {
             account?.let { runCatching { client.revokeAppPassword(it) } }
             SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
@@ -199,24 +222,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun chooseSource(source: Source) {
         preferences.edit { putString(KEY_SOURCE, source.name) }
-        mutable.update { it.copy(source = source, folder = folderFor(source)) }
+        mutable.update { it.copy(source = source, folder = folderFor(source), show = showFor(source)) }
         load()
     }
 
     fun chooseFolder(folder: String) {
         val source = state.value.source
-        preferences.edit {
-            putString(if (source == Source.CLOUD) KEY_CLOUD_FOLDER else KEY_PHONE_FOLDER, folder)
-            remove(resumeKey(source))
-        }
+        forgetPlaces(source)
+        preferences.edit { putString(if (source == Source.CLOUD) KEY_CLOUD_FOLDER else KEY_PHONE_FOLDER, folder) }
         mutable.update { it.copy(folder = folder) }
-        load()
+        load(keepAlbums = true)
     }
 
-    fun setOnlyUnsorted(value: Boolean) {
-        preferences.edit { putBoolean(KEY_UNSORTED, value) }
-        mutable.update { it.copy(onlyUnsorted = value) }
-        load()
+    fun choose(show: Show) {
+        setShow(show)
+        load(keepAlbums = true)
+    }
+
+    private fun setShow(show: Show) {
+        preferences.edit { putString(showKey(state.value.source), show.save()) }
+        mutable.update { it.copy(show = show) }
+    }
+
+    /** Puts albums in the bar or leaves them out; it changes nothing about the albums themselves. */
+    fun setInBar(albumIds: Collection<String>, shown: Boolean) =
+        saveHidden(if (shown) state.value.hidden - albumIds.toSet() else state.value.hidden + albumIds)
+
+    private fun saveHidden(hidden: Set<String>) {
+        preferences.edit { putStringSet(KEY_HIDDEN, hidden) }
+        mutable.update { it.copy(hidden = hidden) }
     }
 
     fun setAdvance(value: Boolean) {
@@ -224,47 +258,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(advance = value) }
     }
 
+    fun setGrid(value: Boolean) {
+        preferences.edit { putBoolean(KEY_GRID, value) }
+        mutable.update { it.copy(grid = value) }
+    }
+
     fun messageShown() = mutable.update { it.copy(message = null) }
 
     /** Remembers the photo the user swiped to. */
     fun reached(entry: MediaEntry) {
-        preferences.edit { putString(resumeKey(entry.source), entry.id) }
+        preferences.edit { putString(resumeKey(state.value), entry.id) }
         mutable.update { it.copy(resumeId = null) }
     }
 
-    private fun resumeKey(source: Source) = "resume_${source.name}"
+    /** Each choice of photos has its own place to continue. */
+    private fun resumeKey(state: UiState) = "$RESUME${state.source.name}_${state.show.save()}"
+
+    private fun forgetPlaces(source: Source) = preferences.edit {
+        preferences.all.keys.filter { it.startsWith("$RESUME${source.name}") }.forEach(::remove)
+    }
 
     // --- Loading ---
 
-    fun load() {
+    /** Lists the photos to sort. [keepAlbums] saves asking the server about every album again. */
+    fun load(keepAlbums: Boolean = false) {
+        // An interrupted load may not have got round to the albums.
+        val keep = keepAlbums && albumsLoaded
         loadJob?.cancel()
         val now = state.value
         mutable.update {
             it.copy(
-                session = SortSession(staged = it.session.staged),
-                albums = emptyList(),
-                hasAlbums = true,
+                session = SortSession(staged = it.session.staged, members = if (keep) it.session.members else emptyMap()),
+                albums = if (keep) it.albums else emptyList(),
+                hasAlbums = if (keep) it.hasAlbums else true,
                 loading = true,
-                resumeId = preferences.getString(resumeKey(now.source), null),
+                listing = it.listing + 1,
+                resumeId = preferences.getString(resumeKey(now), null),
             )
         }
+        if (!keep) albumsLoaded = false
         loadJob = viewModelScope.launch {
             attempt {
-                if (now.source == Source.PHONE) loadPhone(now.folder) else credentials.load()?.let { loadCloud(it, now) }
+                if (now.source == Source.PHONE) loadPhone(now) else credentials.load()?.let { loadCloud(it, now, keep) }
             }
             mutable.update { it.copy(loading = false) }
         }
     }
 
-    private suspend fun loadPhone(folder: String) {
+    private suspend fun loadPhone(now: UiState) {
         val all = withContext(Dispatchers.IO) { phone.list() }
         val albums = PhoneMedia.albums(all, preferences.getStringSet(KEY_CREATED, null).orEmpty())
-        mutable.update { it.copy(albums = albums, session = it.session.append(all.filter { file -> folder == "/" || file.folder == folder })) }
+        albumsLoaded = true
+        val show = existing(now.show, albums)
+        mutable.update { it.copy(albums = albums, session = it.session.append(PhoneMedia.select(all, show, now.folder, albums))) }
     }
 
-    private suspend fun loadCloud(account: NextcloudAccount, now: UiState) {
-        refreshAlbums(account)
-        val sorted = if (now.onlyUnsorted) state.value.session.members.values.flatten().toHashSet() else emptySet()
+    /** The choice made earlier, or the unsorted photos when its album is gone. */
+    private fun existing(show: Show, albums: List<Album>): Show {
+        if (show !is Show.InAlbum || albums.any { it.id == show.albumId }) return show
+        setShow(Show.Unsorted)
+        return Show.Unsorted
+    }
+
+    private suspend fun loadCloud(account: NextcloudAccount, now: UiState, keepAlbums: Boolean) {
+        if (!keepAlbums) refreshAlbums(account)
+        val members = state.value.session.members
+        val show = existing(now.show, state.value.albums)
+        if (show is Show.InAlbum) {
+            val files = withContext(Dispatchers.IO) { client.listFilesById(account, members[show.albumId].orEmpty()) }
+            mutable.update { it.copy(session = it.session.append(files.filterNot(RemoteFile::isHidden).map(::entry))) }
+            return
+        }
+        val sorted = if (show == Show.Unsorted) members.values.flatten().toHashSet() else emptySet()
         withContext(Dispatchers.IO) {
             client.listMedia(account, now.folder) { batch ->
                 // The listing itself can't be interrupted; this drops it when the user moved on.
@@ -286,6 +351,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.awaitAll().toMap()
         }
+        albumsLoaded = true
         mutable.update { current ->
             current.copy(
                 albums = found.orEmpty().map { Album(it.href, it.name, it.itemCount, it.coverId, it.isShared) }.sortedBy { it.name.lowercase() },
@@ -329,6 +395,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trash(entry: MediaEntry) = mutable.update { it.copy(session = it.session.trash(entry)) }
 
+    fun trashAll(entries: List<MediaEntry>) = mutable.update { it.copy(session = it.session.trashAll(entries)) }
+
     fun restore(entry: MediaEntry) = mutable.update { it.copy(session = it.session.restore(entry)) }
 
     /** Drops a planned move: the file stays where it is. */
@@ -341,18 +409,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggle(entry: MediaEntry, albumId: String): Boolean {
         mutable.update { it.copy(session = it.session.toggle(entry, albumId)) }
         val inside = albumId in state.value.session.albumsOf(entry)
-        if (entry.source == Source.CLOUD) changes.trySend(AlbumChange(entry, albumId, inside))
+        if (entry.source == Source.CLOUD) save(AlbumChange(entry, albumId, inside))
         return inside
+    }
+
+    /** Puts a selection in an album, or takes it out when all of it is in there already. */
+    fun toggleAll(entries: List<MediaEntry>, albumId: String) {
+        val before = state.value.session
+        mutable.update { it.copy(session = it.session.toggleAll(entries, albumId)) }
+        val session = state.value.session
+        entries.filter { it.source == Source.CLOUD && (albumId in session.albumsOf(it)) != (albumId in before.albumsOf(it)) }
+            .forEach { save(AlbumChange(it, albumId, albumId in session.albumsOf(it))) }
+    }
+
+    private fun save(change: AlbumChange) {
+        mutable.update { it.copy(saving = it.saving + 1) }
+        changes.trySend(change)
     }
 
     /** Takes back the last step and returns the photo it was about. */
     fun undo(): MediaEntry? {
         val step = state.value.session.steps.lastOrNull() ?: return null
         mutable.update { it.copy(session = it.session.undo()) }
-        when (step) {
-            is Step.Added -> changes.trySend(AlbumChange(step.entry, step.albumId, add = false))
-            is Step.Removed -> changes.trySend(AlbumChange(step.entry, step.albumId, add = true))
-            is Step.Trashed, is Step.MoveChanged -> Unit
+        for (part in step.parts) when (part) {
+            is Step.Added -> save(AlbumChange(part.entry, part.albumId, add = false))
+            is Step.Removed -> save(AlbumChange(part.entry, part.albumId, add = true))
+            is Step.Trashed, is Step.MoveChanged, is Step.Several -> Unit
         }
         return step.entry
     }
@@ -371,8 +453,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Albums ---
 
-    /** Makes an album, and puts [entry] in it when there is one. */
-    fun createAlbum(name: String, entry: MediaEntry?) {
+    /** Makes an album, and puts [entries] in it. */
+    fun createAlbum(name: String, entries: List<MediaEntry>) {
         val clean = name.trim()
         if (!NextcloudClient.isValidAlbumName(clean)) return show(Message(R.string.error_other))
         if (state.value.albums.any { !it.isShared && it.name.equals(clean, ignoreCase = true) }) return show(Message(R.string.error_album_exists))
@@ -389,22 +471,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     refreshAlbums(account)
                     state.value.albums.firstOrNull { !it.isShared && it.name == clean }?.id
                 }
-                if (id != null && entry != null) toggle(entry, id)
+                if (id != null && entries.isNotEmpty()) toggleAll(entries, id)
             }
         }
     }
 
-    fun renameAlbum(album: Album, name: String) = changeAlbum { client.renameAlbum(it, album.id, name.trim()) }
+    fun renameAlbum(album: Album, name: String) = changeAlbum(album, name.trim()) { client.renameAlbum(it, album.id, name.trim()) }
 
-    fun deleteAlbum(album: Album) = changeAlbum { client.deleteAlbum(it, album.id) }
+    fun deleteAlbum(album: Album) = changeAlbum(album, null) { client.deleteAlbum(it, album.id) }
 
-    private fun changeAlbum(change: (NextcloudAccount) -> Unit) {
+    private fun changeAlbum(album: Album, newName: String?, change: (NextcloudAccount) -> Unit) {
         val account = credentials.load() ?: return
         viewModelScope.launch {
             attempt {
                 withContext(Dispatchers.IO) { change(account) }
+                refreshAlbums(account)
+                // An album's name is part of its ID, so what was set for the old one moves along.
+                val newId = state.value.albums.firstOrNull { !it.isShared && it.name == newName }?.id
+                if (album.id in state.value.hidden) saveHidden(state.value.hidden - album.id + setOfNotNull(newId))
+                if (state.value.show == Show.InAlbum(album.id)) setShow(newId?.let(Show::InAlbum) ?: Show.Unsorted)
                 // Steps may name an album that is gone now, so the list starts afresh.
-                load()
+                load(keepAlbums = true)
             }
         }
     }
@@ -524,7 +611,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_SOURCE = "source"
         private const val KEY_CLOUD_FOLDER = "cloud_folder"
         private const val KEY_PHONE_FOLDER = "phone_folder"
-        private const val KEY_UNSORTED = "only_unsorted"
+        private const val KEY_GRID = "grid"
+        private const val KEY_HIDDEN = "hidden_albums"
+        private const val RESUME = "resume_"
         private const val KEY_ADVANCE = "advance"
         private const val KEY_CREATED = "created_folders"
     }

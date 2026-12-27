@@ -132,6 +132,22 @@ class NextcloudClientTest {
     }
 
     @Test
+    fun `an album's photos come by their own paths, newest first`() {
+        fun file(id: Int, second: Int, type: String = "image/jpeg") = response(
+            "/nc/remote.php/dav/files/alice/$id", "<oc:fileid>$id</oc:fileid><d:getcontenttype>$type</d:getcontenttype><d:getlastmodified>Thu, 01 Feb 2024 10:00:0$second GMT</d:getlastmodified>",
+        )
+        answer(207, multistatus(file(1, 1), file(2, 9), file(3, 5, "text/plain")))
+        answer(207, multistatus(file(101, 5)))
+        val files = client.listFilesById(account, (1..101).map(Int::toString))
+        assertEquals(listOf("2", "101", "1"), files.map { it.fileId })
+        assertTrue(files.all { "/dav/files/" in it.href })
+        assertEquals(100, Regex("<oc:fileid/></d:prop><d:literal>").findAll(server.takeRequest().body!!.utf8()).count())
+        assertFalse("<d:or>" in server.takeRequest().body!!.utf8())
+        assertTrue(client.listFilesById(account, emptyList()).isEmpty())
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun `credentials stay with the server`() {
         val other = MockWebServer().apply { start(); enqueue(MockResponse()) }
         val calls = client.callFactory { account }

@@ -109,12 +109,25 @@ class NextcloudClient {
     /** Photos and videos under [folder], newest first. [onBatch] sees them as they arrive. */
     fun listMedia(account: NextcloudAccount, folder: String, pageSize: Int = 1000, onBatch: (List<RemoteFile>) -> Unit) {
         listByModifiedWindows(listOf(folder), pageSize, onBatch) { path, filter, limit ->
-            val body = SearchRequest.body(account.userId, path, MIME_PREFIXES, filter, limit)
-            multistatus(account, Request.Builder().url(account.dav("remote.php/dav/")).method("SEARCH", body.toRequestBody(XML))) {
-                MultistatusParser.parse(it.body.byteStream())
-            }
+            search(account, SearchRequest.body(account.userId, path, MIME_PREFIXES, filter, limit))
         }
     }
+
+    /**
+     * An album's photos and videos by their own paths, newest first. The album itself lists them by
+     * album path, and deleting one of those only takes it out of the album. Files that others put in
+     * a shared album have no path of the user's own, so they are left out.
+     */
+    fun listFilesById(account: NextcloudAccount, fileIds: Collection<String>): List<RemoteFile> =
+        fileIds.chunked(IDS_PER_SEARCH).flatMap { search(account, SearchRequest.byId(account.userId, it)) }
+            .filter { file -> MIME_PREFIXES.any(file.mimeType::startsWith) }
+            .distinctBy(RemoteFile::fileId)
+            .sortedByDescending(RemoteFile::lastModifiedMillis)
+
+    private fun search(account: NextcloudAccount, body: String): List<RemoteFile> =
+        multistatus(account, Request.Builder().url(account.dav("remote.php/dav/")).method("SEARCH", body.toRequestBody(XML))) {
+            MultistatusParser.parse(it.body.byteStream())
+        }
 
     fun listChildFolders(account: NextcloudAccount, folder: String): List<DavEntry> {
         val url = account.folderUrl(folder)
@@ -281,6 +294,7 @@ class NextcloudClient {
     private data class ServerAuth(val origin: HttpUrl, val credentials: String)
 
     companion object {
+        private const val IDS_PER_SEARCH = 100
         private val MIME_PREFIXES = listOf("image/", "video/")
         private val USER_AGENT = "FotoSlide/${BuildConfig.VERSION_NAME} Android"
         private const val LOGIN_USER_AGENT = "FotoSlide (Android)"

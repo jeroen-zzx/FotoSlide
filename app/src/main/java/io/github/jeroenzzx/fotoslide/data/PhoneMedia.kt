@@ -52,6 +52,19 @@ class PhoneMedia(context: Context) {
         private val TARGET_ROOTS = listOf("DCIM/", "Pictures/")
         const val CAMERA = "DCIM/Camera/"
 
+        /**
+         * What to show of [all]. Unsorted leaves out files that are in an album already, unless
+         * [folder] itself was chosen to sort.
+         */
+        fun select(all: List<MediaEntry>, show: Show, folder: String, albums: List<Album>): List<MediaEntry> = when (show) {
+            is Show.InAlbum -> all.filter { it.folder == show.albumId }
+            Show.All -> all.filter { folder == "/" || it.folder == folder }
+            Show.Unsorted -> {
+                val sorted = albums.mapTo(HashSet(), Album::id)
+                all.filter { if (folder == "/") it.folder !in sorted else it.folder == folder }
+            }
+        }
+
         fun albums(entries: List<MediaEntry>, created: Collection<String>): List<Album> {
             val byFolder = entries.groupBy(MediaEntry::folder)
             return (byFolder.keys + created)

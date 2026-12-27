@@ -196,13 +196,15 @@ fun AlbumsScreen(model: MainViewModel, state: UiState, onBack: () -> Unit, onOpe
         }
         if (!state.hasAlbums) return@Column Notice(stringResource(R.string.no_albums_app))
         if (state.loading && state.albums.isEmpty()) return@Column Notice(stringResource(R.string.loading)) { CircularProgressIndicator() }
+        var search by rememberSaveable { mutableStateOf("") }
+        SearchField(state.albums, search) { search = it }
         LazyVerticalGrid(
             GridCells.Adaptive(150.dp),
             contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(state.albums, key = Album::id) { album ->
+            items(state.albums.matching(search), key = Album::id) { album ->
                 var menu by remember { mutableStateOf(false) }
                 Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { onOpen(album) }) {
                     Box(
@@ -222,11 +224,18 @@ fun AlbumsScreen(model: MainViewModel, state: UiState, onBack: () -> Unit, onOpe
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (!album.isShared) Box {
-                            IconButton({ menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.rename)) }
+                        Box {
+                            IconButton({ menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.album_options, album.name)) }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text(stringResource(R.string.rename)) }, { menu = false; renaming = album })
-                                DropdownMenuItem({ Text(stringResource(R.string.delete_album)) }, { menu = false; deleting = album })
+                                val hidden = album.id in state.hidden
+                                DropdownMenuItem(
+                                    { Text(stringResource(if (hidden) R.string.bar_show else R.string.bar_hide)) },
+                                    { menu = false; model.setInBar(listOf(album.id), hidden) },
+                                )
+                                if (!album.isShared) {
+                                    DropdownMenuItem({ Text(stringResource(R.string.rename)) }, { menu = false; renaming = album })
+                                    DropdownMenuItem({ Text(stringResource(R.string.delete_album)) }, { menu = false; deleting = album })
+                                }
                             }
                         }
                     }
@@ -234,7 +243,7 @@ fun AlbumsScreen(model: MainViewModel, state: UiState, onBack: () -> Unit, onOpe
             }
         }
     }
-    if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) { model.createAlbum(it, null) }
+    if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) { model.createAlbum(it, emptyList()) }
     renaming?.let { album ->
         NameDialog(stringResource(R.string.rename), album.name, stringResource(R.string.rename), { renaming = null }) { model.renameAlbum(album, it) }
     }
@@ -294,7 +303,6 @@ fun SettingsScreen(model: MainViewModel, state: UiState, onFolder: () -> Unit, o
                 Text("${stringResource(R.string.setting_folder)} (${stringResource(state.source.label)})")
                 Text(if (state.folder == "/") stringResource(R.string.whole_cloud) else state.folder, color = MaterialTheme.colorScheme.primary)
             }
-            if (state.source == Source.CLOUD) SwitchRow(R.string.setting_unsorted, state.onlyUnsorted, model::setOnlyUnsorted)
             SwitchRow(R.string.setting_advance, state.advance, model::setAdvance)
             state.account?.let { account ->
                 Column(Modifier.fillMaxWidth().clickable { leaving = true }.padding(16.dp)) {

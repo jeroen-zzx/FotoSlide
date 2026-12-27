@@ -29,7 +29,7 @@
     <string name="position">%1$d of %2$d</string>
     <string name="position_loading">%1$d of %2$d+</string>
     <string name="nothing_left">Nothing left to sort here</string>
-    <string name="nothing_left_hint">Choose another folder in the settings, or show photos that are already in an album.</string>
+    <string name="nothing_left_hint">Choose other photos to go through, or another folder in the settings.</string>
     <string name="continue_where">Continue where you were</string>
     <string name="undo">Undo</string>
     <string name="review">To delete or move: %1$d</string>
@@ -74,11 +74,38 @@
     <string name="remove_from_album">Take %1$d out of the album</string>
     <string name="setting_folder">Folder to sort</string>
     <string name="whole_cloud">All folders</string>
-    <string name="setting_unsorted">Only photos without an album</string>
     <string name="setting_advance">Go to the next photo after sorting</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_message">Sign out of %1$s? Photos waiting to be deleted from Nextcloud are kept.</string>
     <string name="about">FotoSlide %1$s. Open source, GPL-3.0.</string>
     <string name="choose_folder">Choose this folder</string>
     <string name="no_subfolders">No folders in here</string>
+    <string name="show_title">Which photos?</string>
+    <string name="show_unsorted">Unsorted</string>
+    <string name="show_unsorted_hint">Photos that are not in any album yet</string>
+    <string name="show_all">All photos</string>
+    <string name="show_album">Album</string>
+    <string name="refresh">Refresh</string>
+    <string name="search_albums">Search albums</string>
+    <string name="bar_choose">Choose albums</string>
+    <string name="bar_title">Albums in the bar</string>
+    <string name="bar_hint">Hidden albums still exist; they are only left out of the bar.</string>
+    <string name="bar_show_all">Show all (%1$d)</string>
+    <string name="bar_hide_all">Hide all (%1$d)</string>
+    <string name="bar_show">Show in the bar</string>
+    <string name="bar_hide">Hide from the bar</string>
+    <string name="album_options">Options for %1$s</string>
+    <string name="view_grid">Show as grid</string>
+    <string name="view_swipe">Swipe one by one</string>
+    <string name="select_first">Select photos first: hold one, and slide on for more.</string>
+    <string name="select_all">All</string>
+    <string name="select_none">Clear the selection</string>
+    <plurals name="selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="saving">
+        <item quantity="one">Saving %1$d change…</item>
+        <item quantity="other">Saving %1$d changes…</item>
+    </plurals>
 </resources>

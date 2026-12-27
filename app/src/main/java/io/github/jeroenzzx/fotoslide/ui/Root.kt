@@ -47,7 +47,7 @@ private val Colors = darkColorScheme(
     onError = Color(0xFF3A0500),
 )
 
-enum class Screen { SORT, REVIEW, ALBUMS, ALBUM, SETTINGS, FOLDER }
+enum class Screen { SORT, REVIEW, ALBUMS, ALBUM, SETTINGS, FOLDER, SHOW, BAR }
 
 @Composable
 fun FotoSlideUi(model: MainViewModel) {
@@ -82,6 +82,8 @@ fun FotoSlideUi(model: MainViewModel) {
                         AlbumsScreen(model, state, onBack = { screen = Screen.SORT }) { albumId = it.id; screen = Screen.ALBUM }
                     screen == Screen.ALBUM && album != null -> AlbumScreen(model, album) { screen = Screen.ALBUMS }
                     screen == Screen.SETTINGS -> SettingsScreen(model, state, onFolder = { screen = Screen.FOLDER }) { screen = Screen.SORT }
+                    screen == Screen.SHOW -> ShowScreen(model, state) { screen = Screen.SORT }
+                    screen == Screen.BAR -> BarScreen(model, state) { screen = Screen.SORT }
                     screen == Screen.FOLDER -> FolderScreen(model, state) { screen = Screen.SETTINGS }
                     else -> SortScreen(model, state) { screen = it }
                 }
