@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.jeroenzzx.fotoslide"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     signingConfigs {
@@ -41,6 +41,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        // As fast as a release, but installs over the debug app: for trying a version on a phone.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

@@ -2,7 +2,9 @@ package io.github.jeroenzzx.fotoslide.ui
 
 import android.view.TextureView
 import androidx.annotation.OptIn
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +71,7 @@ import coil3.request.ImageRequest
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,17 +80,28 @@ private const val PREVIEW_PX = 1024
 /** Enough detail for zooming in, without loading a whole 200-megapixel photo into memory. */
 private const val ZOOM_PX = 4096
 private const val MAX_ZOOM = 6f
-private const val TRASH_FRACTION = 0.2f
+private const val FLY_MS = 180
+
+/** Lifting a photo this far trashes it, on any screen size. */
+private val TRASH_DISTANCE = 72.dp
+/** Per second. A flick this fast trashes the photo however short it is. */
+private val TRASH_FLICK = 400.dp
 
 /** One photo or video. Swiping it up trashes it; two fingers or a double tap zoom in. */
 @Composable
 fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoom: (Boolean) -> Unit, onTrash: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val lift = remember { Animatable(0f) }
+    // Follows the finger directly. Only drawing reads it, so dragging recomposes nothing.
+    var lift by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
+    var leaving by remember { mutableStateOf(false) }
+    val lifted by remember { derivedStateOf { lift < 0f } }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
-    val fling = with(LocalDensity.current) { 1200.dp.toPx() }
+    val distance = with(LocalDensity.current) { TRASH_DISTANCE.toPx() }
+    val flick = with(LocalDensity.current) { TRASH_FLICK.toPx() }
+    val trash by rememberUpdatedState(onTrash)
     val zoomChanged by rememberUpdatedState(onZoom)
     val current by rememberUpdatedState(isCurrent)
 
@@ -100,25 +115,33 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
 
     Box(
         Modifier.fillMaxSize().clipToBounds().onSizeChanged { size = it }.draggable(
-            state = rememberDraggableState { delta -> scope.launch { lift.snapTo((lift.value + delta).coerceAtMost(0f)) } },
+            state = rememberDraggableState { delta -> lift = (lift + delta).coerceAtMost(0f) },
             orientation = Orientation.Vertical,
-            enabled = scale == 1f,
+            enabled = scale == 1f && !leaving,
+            onDragStarted = { settling?.cancel() },
             onDragStopped = { velocity ->
-                val far = -lift.value > size.height * TRASH_FRACTION
-                val fast = velocity < -fling && lift.value < 0f
-                if (far || fast) {
-                    lift.animateTo(-size.height.toFloat())
-                    onTrash()
-                } else {
-                    lift.animateTo(0f)
+                val goes = lift < 0f && velocity < flick && (-lift > distance || velocity < -flick)
+                leaving = goes
+                // Not in the drag's own scope: that ends when dragging is switched off.
+                settling = scope.launch {
+                    if (goes) {
+                        try {
+                            animate(lift, -size.height.toFloat(), velocity.coerceAtMost(0f), tween(FLY_MS, easing = LinearOutSlowInEasing)) { value, _ -> lift = value }
+                        } finally {
+                            // Decided is decided, even if the animation is cut short.
+                            trash()
+                        }
+                    } else {
+                        animate(lift, 0f, velocity) { value, _ -> lift = value.coerceAtMost(0f) }
+                    }
                 }
             },
         ),
     ) {
-        if (lift.value < 0f) TrashHint(Modifier.align(Alignment.BottomCenter), -lift.value / (size.height * TRASH_FRACTION).coerceAtLeast(1f))
+        if (lifted) TrashHint(Modifier.align(Alignment.BottomCenter)) { -lift / distance }
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer { translationY = lift.value }
+                .graphicsLayer { translationY = lift }
                 .then(
                     if (entry.isVideo) Modifier else Modifier
                         .pointerInput(Unit) {
@@ -172,11 +195,11 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
 }
 
 @Composable
-private fun TrashHint(modifier: Modifier, strength: Float) {
-    val reached = strength >= 1f
+private fun TrashHint(modifier: Modifier, strength: () -> Float) {
+    val reached by remember { derivedStateOf { strength() >= 1f } }
     val color = MaterialTheme.colorScheme.error
     Column(
-        modifier.padding(bottom = 32.dp).graphicsLayer { alpha = strength.coerceIn(0f, 1f) },
+        modifier.padding(bottom = 32.dp).graphicsLayer { alpha = strength().coerceIn(0f, 1f) },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
