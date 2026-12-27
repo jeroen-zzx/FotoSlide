@@ -54,8 +54,6 @@ import coil3.compose.AsyncImage
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
-import java.text.DateFormat
-import java.util.Date
 
 /** Keeps the selection when the phone is folded; a huge one would not fit in the saved state. */
 val pickedSaver = listSaver<Set<String>, String>(save = { if (it.size <= 2000) it.toList() else emptyList() }, restore = { it.toSet() })
@@ -203,13 +201,13 @@ fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onTrash: ()
 
 /** The date at the top of the grid, and how much there is. */
 @Composable
-fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolean) {
+fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolean, onDate: () -> Unit) {
     val first by remember(state) { derivedStateOf { state.firstVisibleItemIndex } }
     val entry = entries.getOrNull(first) ?: return
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)), style = style, color = color)
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        DateButton(entry, onDate)
         val count = pluralStringResource(R.plurals.count_photos, entries.size, entries.size)
         Text(if (loading) "$count…" else count, style = style, color = color)
     }

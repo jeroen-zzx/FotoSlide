@@ -108,4 +108,6 @@
         <item quantity="one">Saving %1$d change…</item>
         <item quantity="other">Saving %1$d changes…</item>
     </plurals>
+    <string name="jump_title">Go to month</string>
+    <string name="jump_loading">Still loading; older photos will appear here.</string>
 </resources>

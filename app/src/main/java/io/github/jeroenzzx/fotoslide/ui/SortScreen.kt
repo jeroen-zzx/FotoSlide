@@ -113,6 +113,7 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
     var zoomed by remember(state.listing) { mutableStateOf(false) }
     var restored by remember(state.listing) { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
+    var jumping by rememberSaveable { mutableStateOf(false) }
     val gridState = key(state.listing) { rememberLazyGridState() }
     var picked by rememberSaveable(state.listing, stateSaver = pickedSaver) { mutableStateOf(emptySet()) }
     // A photo that left the grid is no longer selected.
@@ -229,8 +230,8 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                             ) { Text(stringResource(R.string.continue_where)) }
                         }
                     }
-                    if (state.grid) GridCaption(photos, gridState, state.loading)
-                    else Caption(entry, pager.currentPage, photos.size, state.loading, inside)
+                    if (state.grid) GridCaption(photos, gridState, state.loading) { jumping = true }
+                    else Caption(entry, pager.currentPage, photos.size, state.loading, inside) { jumping = true }
                 }
             }
             if (wide) {
@@ -265,6 +266,10 @@ fun SortScreen(model: MainViewModel, state: UiState, open: (Screen) -> Unit) {
                 }
             }
         }
+    }
+    if (jumping) MonthDialog(photos, state.loading, { jumping = false }) { index ->
+        jumping = false
+        scope.launch { if (state.grid) gridState.scrollToItem(index) else pager.scrollToPage(index) }
     }
     if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) {
         if (!state.grid && entry != null) kept = kept + entry.id
@@ -304,7 +309,7 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
             IconButton({ more = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.settings)) }
             DropdownMenu(more, { more = false }) {
                 if (state.source == Source.CLOUD) DropdownMenuItem({ Text(stringResource(R.string.albums)) }, { more = false; open(Screen.ALBUMS) })
-                DropdownMenuItem({ Text(stringResource(R.string.refresh)) }, { more = false; model.load() })
+                DropdownMenuItem({ Text(stringResource(R.string.refresh)) }, { more = false; model.load(everything = true) })
                 DropdownMenuItem({ Text(stringResource(R.string.settings)) }, { more = false; open(Screen.SETTINGS) })
             }
         }
@@ -314,7 +319,7 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
 val Source.label: Int get() = if (this == Source.CLOUD) R.string.source_cloud else R.string.source_phone
 
 @Composable
-private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean, albums: String) {
+private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean, albums: String, onDate: () -> Unit) {
     if (entry == null) return
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -324,8 +329,8 @@ private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean,
         albums, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
         style = style, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)), style = style, color = color)
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        DateButton(entry, onDate)
         Text(stringResource(if (loading) R.string.position_loading else R.string.position, page + 1, total), style = style, color = color)
     }
 }

@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.SingletonImageLoader
 import io.github.jeroenzzx.fotoslide.data.Album
+import io.github.jeroenzzx.fotoslide.data.AlbumCache
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.PhoneMedia
 import io.github.jeroenzzx.fotoslide.data.Show
@@ -104,6 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var loadJob: Job? = null
     private var signInJob: Job? = null
+    private val albumCache = AlbumCache(File(app.filesDir, "albums.json"))
     private var albumsLoaded = false
     private var albumsLoadedAt = 0L
 
@@ -210,6 +212,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val account = credentials.load()
         credentials.clear()
         forgetPlaces(Source.CLOUD)
+        albumCache.clear()
         saveHidden(state.value.hidden.filterNot { it.startsWith("/") }.toSet())
         preferences.edit { remove(KEY_CLOUD_FOLDER).remove(showKey(Source.CLOUD)) }
         mutable.update { it.copy(account = null, albums = emptyList(), folder = folderFor(it.source), show = showFor(it.source), session = SortSession(staged = it.session.staged)) }
@@ -282,7 +285,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Loading ---
 
     /** Lists the photos to sort. [keepAlbums] saves asking the server about every album again. */
-    fun load(keepAlbums: Boolean = false) {
+    fun load(keepAlbums: Boolean = false, everything: Boolean = false) {
         // An interrupted load may not have got round to the albums.
         // Photos may have been sorted elsewhere since, so after a while the albums are asked for again.
         val keep = keepAlbums && albumsLoaded && SystemClock.elapsedRealtime() - albumsLoadedAt < ALBUMS_FRESH_MILLIS
@@ -301,7 +304,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!keep) albumsLoaded = false
         loadJob = viewModelScope.launch {
             attempt {
-                if (now.source == Source.PHONE) loadPhone(now) else credentials.load()?.let { loadCloud(it, now, keep) }
+                if (now.source == Source.PHONE) loadPhone(now) else credentials.load()?.let { loadCloud(it, now, keep, everything) }
             }
             mutable.update { it.copy(loading = false) }
         }
@@ -322,8 +325,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return Show.Unsorted
     }
 
-    private suspend fun loadCloud(account: NextcloudAccount, now: UiState, keepAlbums: Boolean) {
-        if (!keepAlbums) refreshAlbums(account)
+    private suspend fun loadCloud(account: NextcloudAccount, now: UiState, keepAlbums: Boolean, everything: Boolean) {
+        if (!keepAlbums) refreshAlbums(account, everything)
         val members = state.value.session.members
         val show = existing(now.show, state.value.albums)
         if (show is Show.InAlbum) {
@@ -342,17 +345,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun refreshAlbums(account: NextcloudAccount) {
+    private suspend fun refreshAlbums(account: NextcloudAccount, everything: Boolean = false) {
+        val known = if (everything) emptyMap() else withContext(Dispatchers.IO) { albumCache.load() }
         val found: List<CloudAlbum>? = withContext(Dispatchers.IO) { client.listAlbums(account) }
         val limit = Semaphore(PARALLEL_LISTINGS)
-        val members = coroutineScope {
+        val contents = coroutineScope {
             found.orEmpty().map { album ->
                 async(Dispatchers.IO) {
-                    val files = if (album.itemCount == 0) emptyList() else limit.withPermit { client.listAlbumFiles(account, album.href) }
-                    album.href to files.mapTo(HashSet(), RemoteFile::fileId)
+                    val before = known[album.href]?.takeIf { it.count == album.itemCount && it.last == album.coverId }
+                    album.href to when {
+                        before != null -> before
+                        album.itemCount == 0 -> AlbumCache.Contents(0, album.coverId, emptySet())
+                        else -> limit.withPermit {
+                            ensureActive()
+                            val ids = client.listAlbumFiles(account, album.href).mapTo(HashSet(), RemoteFile::fileId)
+                            AlbumCache.Contents(album.itemCount, album.coverId, ids)
+                        }
+                    }
                 }
             }.awaitAll().toMap()
         }
+        if (found != null) withContext(Dispatchers.IO) { albumCache.save(contents) }
+        val members = contents.mapValues { it.value.ids }
         albumsLoaded = true
         albumsLoadedAt = SystemClock.elapsedRealtime()
         mutable.update { current ->

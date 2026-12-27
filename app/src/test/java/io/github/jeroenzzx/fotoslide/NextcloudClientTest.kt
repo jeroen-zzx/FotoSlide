@@ -148,6 +148,39 @@ class NextcloudClientTest {
     }
 
     @Test
+    fun `scrolling past many previews never leaves the server with more than a few`() {
+        val busy = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        val served = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                most.accumulateAndGet(busy.incrementAndGet(), ::maxOf)
+                Thread.sleep(100) // As PHP does, it goes on when the client has gone.
+                busy.decrementAndGet()
+                served.incrementAndGet()
+                return MockResponse(code = 200, body = "x")
+            }
+        }
+        val done = java.util.concurrent.CountDownLatch(1)
+        val factory = client.callFactory { account }
+        fun enqueue(id: Int, onEnd: () -> Unit = {}) = factory.newCall(okhttp3.Request.Builder().url(client.previewUrl(account, "$id", "e", 256)).build()).apply {
+            enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = onEnd()
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.close().also { onEnd() }
+            })
+        }
+        repeat(60) { id ->
+            val call = enqueue(id)
+            Thread.sleep(5)
+            call.cancel()
+        }
+        enqueue(1000) { done.countDown() }
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("at once: $most", most.get() <= 3)
+        assertTrue("served: $served", served.get() < 30)
+    }
+
+    @Test
     fun `credentials stay with the server`() {
         val other = MockWebServer().apply { start(); enqueue(MockResponse()) }
         val calls = client.callFactory { account }

@@ -4,6 +4,8 @@ import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.PhoneMedia
 import io.github.jeroenzzx.fotoslide.data.Show
 import io.github.jeroenzzx.fotoslide.data.SortSession
+import io.github.jeroenzzx.fotoslide.data.AlbumCache
+import io.github.jeroenzzx.fotoslide.data.months
 import io.github.jeroenzzx.fotoslide.data.Source
 import io.github.jeroenzzx.fotoslide.data.Staged
 import org.junit.Assert.assertEquals
@@ -120,6 +122,26 @@ class SortSessionTest {
         val local = SortSession().append(listOf(phone("1"), phone("2")))
         assertEquals(listOf("2"), ids(local.toggleAll(listOf(phone("1")), "Pictures/A/"), Show.Unsorted))
         assertEquals(listOf("1", "2"), ids(local.toggleAll(listOf(phone("1")), "Pictures/A/").undo(), Show.Unsorted))
+    }
+
+    @Test
+    fun `finds the first photo of each month`() {
+        fun on(id: String, date: String) = cloud(id).copy(dateMillis = java.time.Instant.parse(date).toEpochMilli())
+        val list = listOf(on("1", "2024-02-03T10:00:00Z"), on("2", "2024-02-01T10:00:00Z"), on("3", "2015-07-09T10:00:00Z"), on("4", "2024-01-09T10:00:00Z"))
+        assertEquals(listOf("2024-02 0 2", "2024-01 3 1", "2015-07 2 1"), list.months(java.time.ZoneOffset.UTC).map { "${it.month} ${it.first} ${it.count}" })
+    }
+
+    @Test
+    fun `remembers what is in an album`() {
+        val file = java.io.File.createTempFile("albums", ".json")
+        val cache = AlbumCache(file)
+        val contents = mapOf("/a/" to AlbumCache.Contents(2, "5", setOf("4", "5")), "/b/" to AlbumCache.Contents(0, null, emptySet()))
+        cache.save(contents)
+        assertEquals(contents, cache.load())
+        file.writeText("{broken")
+        assertTrue(cache.load().isEmpty())
+        cache.clear()
+        assertTrue(cache.load().isEmpty())
     }
 
     @Test

@@ -108,4 +108,6 @@
         <item quantity="one">%1$d wijziging opslaan…</item>
         <item quantity="other">%1$d wijzigingen opslaan…</item>
     </plurals>
+    <string name="jump_title">Ga naar maand</string>
+    <string name="jump_loading">Nog aan het laden; oudere foto\'s komen er nog bij.</string>
 </resources>

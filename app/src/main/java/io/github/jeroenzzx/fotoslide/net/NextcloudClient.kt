@@ -56,6 +56,8 @@ class NextcloudClient {
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    private val previews = PreviewCalls(client)
+
     // --- Signing in ---
 
     fun serverStatus(baseUrl: String): ServerStatus {
@@ -217,7 +219,9 @@ class NextcloudClient {
     /** Signs image and video requests in, but only those to the account's own server. */
     fun callFactory(account: () -> NextcloudAccount?): Call.Factory = Call.Factory { request ->
         val current = account()
-        client.newCall(if (current == null) request else authenticated(request.newBuilder(), current).build())
+        // Originals and videos are plain downloads, which the server does stop when cancelled.
+        val calls = if (request.url.encodedPath.endsWith("/core/preview")) previews else client
+        calls.newCall(if (current == null) request else authenticated(request.newBuilder(), current).build())
     }
 
     fun fileUrl(account: NextcloudAccount, href: String): String = account.resolve(href).toString()
