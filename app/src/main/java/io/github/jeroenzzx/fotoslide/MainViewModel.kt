@@ -23,6 +23,7 @@ import io.github.jeroenzzx.fotoslide.data.Staged
 import io.github.jeroenzzx.fotoslide.data.Step
 import io.github.jeroenzzx.fotoslide.net.CloudAlbum
 import io.github.jeroenzzx.fotoslide.net.CredentialStore
+import io.github.jeroenzzx.fotoslide.net.Detour
 import io.github.jeroenzzx.fotoslide.net.LoginFlow
 import io.github.jeroenzzx.fotoslide.net.NextcloudAccount
 import io.github.jeroenzzx.fotoslide.net.NextcloudClient
@@ -32,6 +33,7 @@ import io.github.jeroenzzx.fotoslide.net.RemoteFile
 import io.github.jeroenzzx.fotoslide.net.ServerApi
 import io.github.jeroenzzx.fotoslide.net.VideoStill
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -51,11 +53,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONException
 import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLException
 
 /** A message for the user, as a string resource. */
@@ -66,6 +71,8 @@ sealed interface SignIn {
     data object Busy : SignIn
     /** The user approves the app at [url], in their browser. */
     data class Waiting(val url: String) : SignIn
+    /** The server sends the user somewhere else than the address they typed. */
+    data class Doubt(val detour: Detour) : SignIn
 }
 
 data class Progress(val done: Int, val total: Int)
@@ -99,6 +106,9 @@ data class UiState(
     val fetching: Fetching? = null,
     /** The share sheet to open, once everything is there. */
     val share: Intent? = null,
+    /** Whether the user wants the app locked, and whether it is now. */
+    val lock: Boolean = false,
+    val locked: Boolean = false,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -115,6 +125,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var loadJob: Job? = null
     private var signInJob: Job? = null
     private var shareJob: Job? = null
+    private var answer: CompletableDeferred<Boolean>? = null
+    private val checkingWipe = AtomicBoolean()
+    private var wipeCheckedAt = 0L
+    private var hiddenAt = 0L
     private val shareFiles = ShareFiles(application)
     private val albumCache = AlbumCache(File(app.filesDir, "albums.json"))
     private var albumsLoaded = false
@@ -142,7 +156,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        client.onRefused = ::checkWipe
         load()
+        // With the phone's own photos nothing else would ask the server.
+        if (state.value.source == Source.PHONE) viewModelScope.launch(Dispatchers.IO) {
+            credentials.load()?.let { runCatching { client.userId(it) } }
+        }
+    }
+
+    override fun onCleared() {
+        client.onRefused = {}
     }
 
     private fun initialState(): UiState {
@@ -157,6 +180,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             advance = preferences.getBoolean(KEY_ADVANCE, true),
             session = SortSession(staged = staged),
             grid = preferences.getBoolean(KEY_GRID, false),
+            lock = preferences.getBoolean(KEY_LOCK, false),
+            locked = preferences.getBoolean(KEY_LOCK, false),
         )
     }
 
@@ -183,35 +208,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@attempt
                 }
                 val flow = withContext(Dispatchers.IO) { client.startLogin(url) }
-                mutable.update { it.copy(signIn = SignIn.Waiting(flow.loginUrl)) }
-                poll(url, flow)
+                val page = ServerApi.loginPage(url, flow.loginUrl) ?: return@attempt show(Message(R.string.error_login_page))
+                val trusted = HashSet<Detour>()
+                // The poll address gets to see the app password as well.
+                for (address in listOfNotNull(page, ServerApi.pollUrl(url, flow.pollEndpoint))) {
+                    if (!trusts(url, address, trusted)) return@attempt
+                }
+                mutable.update { it.copy(signIn = SignIn.Waiting(page.toString())) }
+                poll(url, flow, trusted)
             }
             mutable.update { it.copy(signIn = SignIn.Idle) }
         }
     }
 
-    private suspend fun poll(url: String, flow: LoginFlow) {
+    /** Asks the user about an address other than the one they typed, once for each. */
+    private suspend fun trusts(typed: String, address: HttpUrl, trusted: MutableSet<Detour>): Boolean {
+        val detour = ServerApi.detour(typed, address) ?: return true
+        if (detour in trusted) return true
+        val asked = CompletableDeferred<Boolean>().also { answer = it }
+        mutable.update { it.copy(signIn = SignIn.Doubt(detour)) }
+        return asked.await().also { if (it) trusted += detour }
+    }
+
+    fun answerDoubt(goOn: Boolean) {
+        answer?.complete(goOn)
+    }
+
+    private suspend fun poll(url: String, flow: LoginFlow, trusted: MutableSet<Detour>) {
         val deadline = SystemClock.elapsedRealtime() + LOGIN_TIMEOUT_MS
         while (SystemClock.elapsedRealtime() < deadline) {
             delay(POLL_INTERVAL_MS)
             // A failed poll, say while the app is in the background, is simply tried again.
             val grant = withContext(Dispatchers.IO) { runCatching { client.pollLogin(url, flow) }.getOrNull() } ?: continue
             mutable.update { it.copy(signIn = SignIn.Busy) }
+            val server = ServerApi.chooseBaseUrl(url, grant.server)
+            val account = NextcloudAccount(server, grant.loginName, grant.loginName, grant.appPassword)
+            if (ServerApi.detour(url, server.toHttpUrl()) !in trusted + null) comeForward()
+            if (!trusts(url, server.toHttpUrl(), trusted)) {
+                withContext(Dispatchers.IO) { runCatching { client.revokeAppPassword(account.copy(baseUrl = url)) } }
+                return
+            }
+            mutable.update { it.copy(signIn = SignIn.Busy) }
             withContext(Dispatchers.IO) {
-                val account = NextcloudAccount(ServerApi.chooseBaseUrl(url, grant.server), grant.loginName, grant.loginName, grant.appPassword)
                 credentials.save(account.copy(userId = client.userId(account)))
             }
             mutable.update { it.copy(account = credentials.account()) }
             chooseSource(Source.CLOUD)
-            // The browser tab lies on top of the app; this closes it.
-            app.startActivity(
-                Intent(app, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            )
+            comeForward()
             return
         }
         show(Message(R.string.error_expired))
     }
+
+    /** The browser tab lies on top of the app; this closes it. */
+    private fun comeForward() = app.startActivity(
+        Intent(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
 
     fun cancelSignIn() {
         signInJob?.cancel()
@@ -233,6 +286,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             shareFiles.clear()
             SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
         }
+    }
+
+    // --- Wiping from a distance ---
+
+    /** A refused password may mean that the user had this device wiped, in Nextcloud's settings. */
+    private fun checkWipe() {
+        if (!checkingWipe.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val account = credentials.load() ?: return@launch
+                // The server allows only a few of these questions.
+                val now = SystemClock.elapsedRealtime()
+                if (wipeCheckedAt != 0L && now - wipeCheckedAt < WIPE_CHECK_MILLIS) return@launch
+                wipeCheckedAt = now
+                val must = withContext(Dispatchers.IO) { runCatching { client.mustWipe(account) }.getOrDefault(false) }
+                if (must) wipe(account)
+            } finally {
+                checkingWipe.set(false)
+            }
+        }
+    }
+
+    /** Leaves the app as new. The phone's own photos aren't the app's, so they stay. */
+    private suspend fun wipe(account: NextcloudAccount) {
+        loadJob?.cancel()
+        shareJob?.cancel()
+        credentials.clear()
+        preferences.edit(commit = true) { clear() }
+        mutable.value = initialState().copy(session = SortSession(), message = Message(R.string.wiped))
+        withContext(Dispatchers.IO) {
+            stagedFile.delete()
+            albumCache.clear()
+            shareFiles.clear()
+            SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
+            runCatching { client.wiped(account) }
+        }
+    }
+
+    // --- Locking ---
+
+    fun setLock(value: Boolean) {
+        preferences.edit { putBoolean(KEY_LOCK, value) }
+        mutable.update { it.copy(lock = value) }
+    }
+
+    fun unlocked() = mutable.update { it.copy(locked = false) }
+
+    fun appHidden() {
+        hiddenAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Coming back right away, say from sharing a photo, doesn't lock the app. */
+    fun appShown() {
+        if (hiddenAt != 0L && SystemClock.elapsedRealtime() - hiddenAt > LOCK_AFTER_MILLIS) mutable.update { it.copy(locked = it.lock) }
     }
 
     // --- Settings ---
@@ -703,6 +810,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_PHONE_FOLDER = "phone_folder"
         private const val ALBUMS_FRESH_MILLIS = 5 * 60_000L
         private const val KEY_GRID = "grid"
+        private const val KEY_LOCK = "lock"
+        private const val LOCK_AFTER_MILLIS = 60_000L
+        private const val WIPE_CHECK_MILLIS = 60_000L
         private const val KEY_HIDDEN = "hidden_albums"
         private const val PLACE = "place_"
         private const val KEY_ADVANCE = "advance"

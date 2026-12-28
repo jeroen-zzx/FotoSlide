@@ -6,16 +6,19 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,12 +28,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,7 @@ import io.github.jeroenzzx.fotoslide.Message
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.SignIn
 import io.github.jeroenzzx.fotoslide.data.Source
+import io.github.jeroenzzx.fotoslide.net.Detour
 
 @Composable
 fun SignInScreen(model: MainViewModel, signIn: SignIn) {
@@ -84,6 +90,7 @@ fun SignInScreen(model: MainViewModel, signIn: SignIn) {
                         Text(stringResource(R.string.use_phone_only))
                     }
                 }
+                is SignIn.Doubt -> DoubtNotice(signIn.detour, model::answerDoubt)
                 SignIn.Busy -> CircularProgressIndicator()
                 is SignIn.Waiting -> {
                     Text(stringResource(R.string.sign_in_waiting))
@@ -93,6 +100,26 @@ fun SignInScreen(model: MainViewModel, signIn: SignIn) {
             }
         }
     }
+}
+
+/** Going on takes two deliberate taps, and stopping is the button that stands out. */
+@Composable
+private fun DoubtNotice(detour: Detour, onAnswer: (Boolean) -> Unit) {
+    var understood by remember(detour) { mutableStateOf(false) }
+    Text(stringResource(R.string.doubt_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error)
+    if (detour.found != detour.typed) Text(stringResource(R.string.doubt_host, detour.typed, detour.found))
+    if (detour.plain) Text(stringResource(R.string.doubt_plain, detour.found))
+    Text(stringResource(R.string.doubt_advice))
+    Button({ onAnswer(false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.doubt_stop)) }
+    Row(
+        Modifier.fillMaxWidth().toggleable(understood, role = Role.Checkbox) { understood = it }.padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(understood, null)
+        Text(stringResource(R.string.doubt_understood, detour.found))
+    }
+    TextButton({ onAnswer(true) }, Modifier.fillMaxWidth(), enabled = understood) { Text(stringResource(R.string.doubt_go_on)) }
 }
 
 private fun openPage(context: Context, url: String): Boolean {

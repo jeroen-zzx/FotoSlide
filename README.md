@@ -17,6 +17,9 @@ Sort the photos on your own Nextcloud into albums by swiping. An open-source And
 - Also sorts photos on the phone itself; there an album is a folder.
 - On an unfolded foldable or a tablet the albums stand beside the photo.
 - No tracking and no server in between: the app talks only to your Nextcloud.
+- Can be locked with your fingerprint or the phone's screen lock. It locks when the app starts, and after a minute away.
+- Lost your phone? *Settings > Security > Wipe device* in Nextcloud also empties FotoSlide, the next time it is opened with a connection. The phone's own photos stay.
+- Warns before signing in when a server sends you to another address than the one you typed.
 
 **Status:** early version. Try it on a folder with copies first.
 
@@ -35,6 +38,8 @@ JDK 17 and the Android SDK (platform 37.1):
 ```
 
 A release is built and signed by GitHub Actions when a tag such as `v0.1.0` is pushed. It needs these repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+
+Every build, and a weekly check, looks up the libraries in the app at [osv.dev](https://osv.dev) and fails when one has a known flaw. To build with a flaw anyway, name it in `.github/accepted-flaws.txt` with the reason.
 
 ## Good to know
 

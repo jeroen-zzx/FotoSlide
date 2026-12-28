@@ -304,6 +304,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, onFolder: () -> Unit, o
                 Text(if (state.folder == "/") stringResource(R.string.whole_cloud) else state.folder, color = MaterialTheme.colorScheme.primary)
             }
             SwitchRow(R.string.setting_advance, state.advance, model::setAdvance)
+            LockRow(model, state.lock)
             state.account?.let { account ->
                 Column(Modifier.fillMaxWidth().clickable { leaving = true }.padding(16.dp)) {
                     Text(stringResource(R.string.sign_out))
@@ -325,7 +326,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, onFolder: () -> Unit, o
 }
 
 @Composable
-private fun SwitchRow(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), Modifier.weight(1f).padding(end = 16.dp))
         Switch(checked, onChange)

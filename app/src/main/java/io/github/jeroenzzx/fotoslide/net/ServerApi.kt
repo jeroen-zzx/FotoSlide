@@ -22,6 +22,9 @@ data class LoginFlow(val loginUrl: String, val pollEndpoint: String, val token: 
 /** What Login Flow v2 hands back once the user approves this app in the browser. */
 data class LoginGrant(val server: String, val loginName: String, val appPassword: String)
 
+/** The server at [typed] sends the user on to [found]; [plain] when that isn't encrypted either. */
+data class Detour(val typed: String, val found: String, val plain: Boolean)
+
 /** Parsing for the account-level endpoints, kept apart from HTTP so it can be unit-tested. */
 internal object ServerApi {
     /**
@@ -58,6 +61,19 @@ internal object ServerApi {
         val base = baseUrl.toHttpUrlOrNull() ?: return null
         val url = endpoint.toHttpUrlOrNull() ?: return null
         return if (base.isHttps && !url.isHttps && url.host == base.host) url.newBuilder().scheme("https").port(base.port).build() else url
+    }
+
+    /**
+     * The sign-in page a server names, on https when the server was reached over https. Null when it
+     * isn't a web page at all: on a phone, other links can start other apps.
+     */
+    fun loginPage(baseUrl: String, url: String): HttpUrl? = pollUrl(baseUrl, url)
+
+    /** What is odd about [found], an address the server at [typed] sends us to; null when nothing is. */
+    fun detour(typed: String, found: HttpUrl): Detour? {
+        val base = typed.toHttpUrlOrNull() ?: return null
+        val plain = base.isHttps && !found.isHttps
+        return if (found.host == base.host && !plain) null else Detour(base.host, found.host, plain)
     }
 
     fun parseStatus(json: String): ServerStatus {

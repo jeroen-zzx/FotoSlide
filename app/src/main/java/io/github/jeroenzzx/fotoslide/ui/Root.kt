@@ -75,13 +75,18 @@ fun FotoSlideUi(model: MainViewModel) {
 
     val context = LocalContext.current
     // The state only comes in while the app is in view, and only then may it open the share sheet.
-    LaunchedEffect(state.share) {
-        val share = state.share ?: return@LaunchedEffect
+    LaunchedEffect(state.share, state.locked) {
+        val share = state.share?.takeIf { !state.locked } ?: return@LaunchedEffect
         model.shareOpened()
         context.startActivity(share)
     }
 
     MaterialTheme(colorScheme = Colors) {
+        HideFromRecents(state.lock)
+        if (state.locked) {
+            LockScreen(model)
+            return@MaterialTheme
+        }
         state.fetching?.let { FetchingDialog(it, model::cancelShare) }
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {

@@ -121,4 +121,18 @@
     <string name="share_stay">Houd FotoSlide open tot het klaar is.</string>
     <string name="share_too_many">Je kunt er hooguit %1$d tegelijk delen.</string>
     <string name="error_space">Er is te weinig ruimte op deze telefoon om dit te delen.</string>
+    <string name="error_login_page">Deze server noemt een inlogpagina die geen webpagina is. FotoSlide opent die niet.</string>
+    <string name="doubt_title">Dit lijkt niet veilig</string>
+    <string name="doubt_host">Je typte %1$s, maar deze server stuurt je naar %2$s.</string>
+    <string name="doubt_plain">De verbinding met %1$s is niet versleuteld, dus anderen kunnen meelezen.</string>
+    <string name="doubt_advice">Wie dat adres beheert, kan bij je bestanden. Ga alleen door als je weet waarom het anders is, bijvoorbeeld omdat je Nextcloud twee namen heeft.</string>
+    <string name="doubt_stop">Stoppen met inloggen</string>
+    <string name="doubt_understood">Ik ken %1$s en vertrouw het</string>
+    <string name="doubt_go_on">Toch doorgaan</string>
+    <string name="wiped">FotoSlide is gewist op verzoek van je Nextcloud.</string>
+    <string name="setting_lock">Vergrendelen met vingerafdruk of schermvergrendeling</string>
+    <string name="lock_unavailable">Stel eerst een schermvergrendeling in op deze telefoon.</string>
+    <string name="locked">FotoSlide is vergrendeld</string>
+    <string name="unlock">Ontgrendelen</string>
+    <string name="unlock_title">FotoSlide ontgrendelen</string>
 </resources>

@@ -17,4 +17,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { FotoSlideUi(model) }
     }
+
+    override fun onStart() {
+        super.onStart()
+        model.appShown()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Folding the phone also stops the screen for a moment.
+        if (!isChangingConfigurations) model.appHidden()
+    }
 }

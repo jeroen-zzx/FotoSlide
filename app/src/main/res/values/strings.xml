@@ -121,4 +121,18 @@
     <string name="share_stay">Keep FotoSlide open until it\'s done.</string>
     <string name="share_too_many">You can share up to %1$d at a time.</string>
     <string name="error_space">There isn\'t enough space on this phone to share that.</string>
+    <string name="error_login_page">This server names a sign-in page that isn\'t a web page. FotoSlide won\'t open it.</string>
+    <string name="doubt_title">This looks unsafe</string>
+    <string name="doubt_host">You typed %1$s, but this server sends you to %2$s.</string>
+    <string name="doubt_plain">The connection to %1$s is not encrypted, so others can read along.</string>
+    <string name="doubt_advice">Whoever runs that address can get into your files. Only go on if you know why it is different, for example because your Nextcloud has two names.</string>
+    <string name="doubt_stop">Stop signing in</string>
+    <string name="doubt_understood">I know %1$s and trust it</string>
+    <string name="doubt_go_on">Go on anyway</string>
+    <string name="wiped">FotoSlide was wiped at the request of your Nextcloud.</string>
+    <string name="setting_lock">Lock with fingerprint or screen lock</string>
+    <string name="lock_unavailable">Set a screen lock on this phone first.</string>
+    <string name="locked">FotoSlide is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock FotoSlide</string>
 </resources>

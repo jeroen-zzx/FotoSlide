@@ -38,6 +38,9 @@ data class CloudAlbum(
 
 /** Blocking calls to one Nextcloud server; run them on an I/O dispatcher. */
 class NextcloudClient {
+    /** Called, on any thread, when the server refuses a signed-in request. */
+    @Volatile var onRefused: () -> Unit = {}
+
     private val client = OkHttpClient.Builder()
         // Credentials go only to the configured server's origin, never to a redirect elsewhere.
         .addNetworkInterceptor { chain ->
@@ -50,7 +53,9 @@ class NextcloudClient {
             val authenticated = request.newBuilder().removeHeader("Authorization").apply {
                 if (auth != null && request.url.hasSameOrigin(auth.origin)) header("Authorization", auth.credentials)
             }.build()
-            chain.proceed(authenticated)
+            chain.proceed(authenticated).also {
+                if ((it.code == 401 || it.code == 403) && authenticated.header("Authorization") != null) onRefused()
+            }
         }
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -106,6 +111,21 @@ class NextcloudClient {
     /** Deletes this app's app password on the server, on sign-out. */
     fun revokeAppPassword(account: NextcloudAccount) =
         send(account, Request.Builder().url(account.dav("ocs/v2.php/core/apppassword")).delete())
+
+    /** Whether the user asked, in Nextcloud's security settings, to wipe this device. */
+    fun mustWipe(account: NextcloudAccount): Boolean = wipeCall(account, "check").use { response ->
+        response.isSuccessful && ServerApi.parseWipe(response.body.string())
+    }
+
+    /** Tells the server the wipe is done, which also ends the app password. */
+    fun wiped(account: NextcloudAccount) = wipeCall(account, "success").close()
+
+    /** Signed in by the token alone: a password to be wiped is refused everywhere else. */
+    private fun wipeCall(account: NextcloudAccount, step: String): Response = client.newCall(
+        Request.Builder().url(account.dav("index.php/core/wipe/$step"))
+            .post(FormBody.Builder().add("token", account.appPassword).build())
+            .header("User-Agent", USER_AGENT).build(),
+    ).execute()
 
     // --- Reading ---
 
