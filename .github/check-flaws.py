@@ -13,8 +13,17 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
+def stop(reason):
+    """Ends the check, with the reason where GitHub shows it."""
+    print("::error::" + reason.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+    sys.exit(1)
+
+
 def libraries(*task):
-    text = subprocess.run([ROOT / "gradlew", "-q", *task], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    run = subprocess.run([ROOT / "gradlew", "-q", *task], cwd=ROOT, capture_output=True, text=True)
+    if run.returncode:
+        stop(f"Gradle failed on {' '.join(task)}: {(run.stderr or run.stdout)[-3000:]}")
+    text = run.stdout
     found = set()
     for line in text.splitlines():
         # "group:name:1.0", "group:name:1.0 -> 1.2" or "group:name -> 1.2"
@@ -22,7 +31,7 @@ def libraries(*task):
         if match and (match[4] or match[3]):
             found.add((f"{match[1]}:{match[2]}", match[4] or match[3]))
     if len(found) < 10:
-        sys.exit(f"Only {len(found)} libraries found with {task}: this check no longer works")
+        stop(f"Only {len(found)} libraries found with {task}: this check no longer works")
     return sorted(found)
 
 
@@ -37,9 +46,9 @@ def flaws(found):
                 with urllib.request.urlopen(request, timeout=30) as response:
                     results = json.load(response)["results"]
                 break
-            except OSError:
+            except OSError as error:
                 if attempt == 3:
-                    raise
+                    stop(f"osv.dev does not answer: {error}")
                 time.sleep(5 * 2 ** attempt)
         for (name, version), result in zip(found[start:], results):
             known += [(flaw["id"], f"{name}:{version}") for flaw in result.get("vulns", [])]
