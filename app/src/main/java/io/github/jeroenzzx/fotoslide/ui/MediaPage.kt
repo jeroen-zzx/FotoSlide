@@ -1,7 +1,5 @@
 package io.github.jeroenzzx.fotoslide.ui
 
-import android.view.TextureView
-import androidx.annotation.OptIn
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -17,20 +15,15 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -55,24 +48,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The server makes previews in steps of 4x, so this is its largest one below full size. */
@@ -189,7 +170,7 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (entry.isVideo) Video(model, entry, isCurrent)
+            if (entry.isVideo) VideoPlayer(model, entry, isCurrent)
         }
     }
 }
@@ -210,74 +191,5 @@ private fun TrashHint(modifier: Modifier, strength: () -> Float) {
             Icon(painterResource(R.drawable.ic_delete), null, tint = if (reached) MaterialTheme.colorScheme.onError else color)
         }
         Text(stringResource(R.string.release_to_delete), color = color)
-    }
-}
-
-/** A play button, then the video itself, streamed. Tapping pauses it; leaving the page stops it. */
-@OptIn(UnstableApi::class)
-@Composable
-private fun Video(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean) {
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(isCurrent) { if (!isCurrent) started = false }
-    if (!started) {
-        FilledIconButton({ started = true }, Modifier.size(72.dp)) {
-            Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(40.dp))
-        }
-        return
-    }
-    val context = LocalContext.current
-    val player = remember {
-        val sources = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(model.videoCalls()))
-        ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(sources)).build().apply {
-            repeatMode = Player.REPEAT_MODE_ONE
-            model.original(entry)?.let { setMediaItem(MediaItem.fromUri(it)) }
-            prepare()
-            play()
-        }
-    }
-    var ratio by remember { mutableFloatStateOf(0f) }
-    var playing by remember { mutableStateOf(true) }
-    var waiting by remember { mutableStateOf(true) }
-    var position by remember { mutableFloatStateOf(0f) }
-    DisposableEffect(player) {
-        player.addListener(object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.height > 0) ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                playing = playWhenReady
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                waiting = playbackState == Player.STATE_BUFFERING
-            }
-
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                started = false
-                model.show(io.github.jeroenzzx.fotoslide.Message(R.string.error_other))
-            }
-        })
-        onDispose { player.release() }
-    }
-    LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
-    LaunchedEffect(player) {
-        while (true) {
-            if (player.duration != C.TIME_UNSET && player.duration > 0) position = player.currentPosition.toFloat() / player.duration
-            delay(200)
-        }
-    }
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .pointerInput(player) { detectTapGestures { if (player.playWhenReady) player.pause() else player.play() } },
-        contentAlignment = Alignment.Center,
-    ) {
-        AndroidView(
-            factory = { TextureView(it).also(player::setVideoTextureView) },
-            modifier = if (ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize(),
-        )
-        if (waiting) CircularProgressIndicator()
-        if (!playing) Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(72.dp))
-        LinearProgressIndicator({ position }, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
     }
 }

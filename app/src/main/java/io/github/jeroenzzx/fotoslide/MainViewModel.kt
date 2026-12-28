@@ -30,6 +30,7 @@ import io.github.jeroenzzx.fotoslide.net.NextcloudHttpException
 import io.github.jeroenzzx.fotoslide.net.PlainHttpNotAllowedException
 import io.github.jeroenzzx.fotoslide.net.RemoteFile
 import io.github.jeroenzzx.fotoslide.net.ServerApi
+import io.github.jeroenzzx.fotoslide.net.VideoStill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -637,7 +638,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun preview(entry: MediaEntry, sizePx: Int): Any? = when (entry.source) {
         Source.PHONE -> entry.location.toUri()
-        Source.CLOUD -> preview(entry.id, entry.etag, sizePx)
+        Source.CLOUD -> if (entry.isVideo) still(entry) else preview(entry.id, entry.etag, sizePx)
+    }
+
+    private fun still(entry: MediaEntry): Any? = credentials.load()?.let {
+        VideoStill(entry.id, entry.etag, client.previewUrl(it, entry.id, entry.etag, STILL), client.fileUrl(it, entry.location))
     }
 
     private fun preview(fileId: String, etag: String, sizePx: Int): Any? =
@@ -687,6 +692,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val THUMBNAIL = 256
+        private const val STILL = 1024
         private const val PARALLEL_LISTINGS = 3
         private const val MAX_SHARED = 100
         private const val SPARE_BYTES = 100L * 1024 * 1024

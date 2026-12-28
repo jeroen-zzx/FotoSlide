@@ -44,6 +44,10 @@
     <string name="album_in">%1$s, photo is in this album</string>
     <string name="release_to_delete">Delete</string>
     <string name="play">Play video</string>
+    <string name="pause">Pause</string>
+    <string name="back_10">Back 10 seconds</string>
+    <string name="forward_10">Forward 10 seconds</string>
+    <string name="video_position">Position in the video</string>
     <string name="no_preview">No preview available</string>
     <string name="no_albums_app">The Photos app is not available on this server, so there are no albums.</string>
     <string name="allow_photos">FotoSlide needs access to your photos and videos to sort them.</string>

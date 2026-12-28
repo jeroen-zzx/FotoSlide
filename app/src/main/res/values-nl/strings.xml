@@ -44,6 +44,10 @@
     <string name="album_in">%1$s, foto zit in dit album</string>
     <string name="release_to_delete">Verwijderen</string>
     <string name="play">Video afspelen</string>
+    <string name="pause">Pauzeren</string>
+    <string name="back_10">10 seconden terug</string>
+    <string name="forward_10">10 seconden vooruit</string>
+    <string name="video_position">Positie in de video</string>
     <string name="no_preview">Geen voorbeeld beschikbaar</string>
     <string name="no_albums_app">De app Foto\'s staat niet op deze server, dus er zijn geen albums.</string>
     <string name="allow_photos">FotoSlide heeft toegang tot je foto\'s en video\'s nodig om ze te sorteren.</string>
