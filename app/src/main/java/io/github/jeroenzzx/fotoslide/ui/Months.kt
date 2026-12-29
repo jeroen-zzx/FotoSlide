@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +35,7 @@ import java.util.Date
 @Composable
 fun DateButton(entry: MediaEntry, onClick: () -> Unit) = Text(
     DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)) + " ▾",
-    Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = stringResource(R.string.jump_title), onClick = onClick).padding(8.dp),
+    Modifier.clip(Fold.Corner).clickable(onClickLabel = stringResource(R.string.jump_title), onClick = onClick).padding(8.dp),
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
 )
 
@@ -49,7 +47,7 @@ fun MonthDialog(entries: List<MediaEntry>, loading: Boolean, onDismiss: () -> Un
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { QuietButton(stringResource(R.string.cancel), onDismiss) },
         title = { Text(stringResource(R.string.jump_title)) },
         text = {
             Column {

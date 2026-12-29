@@ -3,6 +3,7 @@ package io.github.jeroenzzx.fotoslide.ui
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,19 +12,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -32,10 +37,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -71,9 +78,10 @@ fun VideoPlayer(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean) {
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrent) { if (!isCurrent) started = false }
     if (!started) {
-        FilledIconButton({ started = true }, Modifier.size(72.dp)) {
-            Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(40.dp))
-        }
+        Box(
+            Modifier.size(72.dp).glass(10.dp, clear = 0.75f, copperRim = true).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { started = true },
+            Alignment.Center,
+        ) { Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(32.dp), Fold.Amber) }
         return
     }
     val context = LocalContext.current
@@ -173,6 +181,7 @@ fun VideoPlayer(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean) {
     }
 }
 
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Controls(
     playing: Boolean,
@@ -185,17 +194,26 @@ private fun Controls(
     modifier: Modifier,
 ) {
     val known = duration > 0
+    val part = if (known) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val rail = remember { SliderState(value = part) }
+    SideEffect { rail.value = part }
     val label = stringResource(R.string.video_position)
     Column(modifier.fillMaxWidth().widthIn(max = 640.dp).padding(horizontal = 24.dp)) {
         Slider(
-            value = position.coerceIn(0, duration.coerceAtLeast(0)).toFloat(),
-            onValueChange = { onDrag(it.toLong()) },
+            state = rail,
+            onValueChange = { onDrag((it * duration).toLong()) },
             onValueChangeFinished = onDragEnd,
-            valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
             enabled = known,
             modifier = Modifier.semantics {
                 contentDescription = label
                 stateDescription = clock(position)
+            },
+            thumb = { Box(Modifier.size(26.dp).turned { if (known) 1f else 0f }) },
+            // A thin copper rail with a milled pin.
+            track = {
+                Box(Modifier.fillMaxWidth().height(8.dp).slot(4.dp)) {
+                    if (part > 0f) Box(Modifier.fillMaxWidth(part).height(8.dp).copper(corner = 4.dp))
+                }
             },
         )
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

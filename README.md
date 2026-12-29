@@ -15,7 +15,7 @@ Sort the photos on your own Nextcloud into albums by swiping. An open-source And
 - Choose which albums are in the bar to sort with, and hide the ones you no longer add to.
 - Manage Nextcloud Photos albums: create, rename, delete, take photos out. Photos stay in the folder they are in.
 - Also sorts photos on the phone itself; there an album is a folder.
-- On an unfolded foldable or a tablet the albums stand beside the photo.
+- On an unfolded foldable or a tablet the albums stand in a column beside the photo.
 - No tracking and no server in between: the app talks only to your Nextcloud.
 - Can be locked with your fingerprint or the phone's screen lock. It locks when the app starts, and after a minute away.
 - Lost your phone? *Settings > Security > Wipe device* in Nextcloud also empties FotoSlide, the next time it is opened with a connection. The phone's own photos stay.
@@ -48,4 +48,4 @@ Every build, and a weekly check, looks up the libraries in the app at [osv.dev](
 
 ## Licence
 
-[GPL-3.0](LICENSE). The Nextcloud connection is adapted from [nc-media-provider](https://github.com/keithvassallomt/nc-media-provider) by Keith Vassallo ([MIT](third_party/nc-media-provider-LICENSE.txt)). Not affiliated with Nextcloud GmbH or Slidebox.
+[GPL-3.0](LICENSE). The Nextcloud connection is adapted from [nc-media-provider](https://github.com/keithvassallomt/nc-media-provider) by Keith Vassallo ([MIT](third_party/nc-media-provider-LICENSE.txt)). The typeface is [Outfit](https://github.com/Outfitio/Outfit-Fonts) ([OFL](third_party/outfit/OFL.txt)), the line icons are after [Lucide](https://lucide.dev) ([ISC](third_party/lucide/LICENSE)), and the blur behind the dock is [Haze](https://github.com/chrisbanes/haze) (Apache-2.0). Not affiliated with Nextcloud GmbH or Slidebox.

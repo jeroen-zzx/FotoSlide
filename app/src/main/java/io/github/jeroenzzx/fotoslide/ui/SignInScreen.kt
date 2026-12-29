@@ -9,21 +9,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,9 +63,9 @@ fun SignInScreen(model: MainViewModel, signIn: SignIn) {
         }
     }
 
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).glass().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.headlineMedium)
@@ -83,19 +82,15 @@ fun SignInScreen(model: MainViewModel, signIn: SignIn) {
                         keyboardActions = KeyboardActions(onGo = { model.startSignIn(address) }),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Button({ model.startSignIn(address) }, Modifier.fillMaxWidth(), enabled = address.isNotBlank()) {
-                        Text(stringResource(R.string.sign_in))
-                    }
-                    TextButton({ model.chooseSource(Source.PHONE) }, Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.use_phone_only))
-                    }
+                    PrimaryButton(stringResource(R.string.sign_in), { model.startSignIn(address) }, Modifier.fillMaxWidth(), enabled = address.isNotBlank())
+                    QuietButton(stringResource(R.string.use_phone_only), { model.chooseSource(Source.PHONE) }, Modifier.fillMaxWidth())
                 }
                 is SignIn.Doubt -> DoubtNotice(signIn.detour, model::answerDoubt)
                 SignIn.Busy -> CircularProgressIndicator()
                 is SignIn.Waiting -> {
                     Text(stringResource(R.string.sign_in_waiting))
-                    Button({ open(signIn.url) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_again)) }
-                    TextButton(model::cancelSignIn, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+                    PrimaryButton(stringResource(R.string.open_again), { open(signIn.url) }, Modifier.fillMaxWidth())
+                    QuietButton(stringResource(R.string.cancel), model::cancelSignIn, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -110,7 +105,7 @@ private fun DoubtNotice(detour: Detour, onAnswer: (Boolean) -> Unit) {
     if (detour.found != detour.typed) Text(stringResource(R.string.doubt_host, detour.typed, detour.found))
     if (detour.plain) Text(stringResource(R.string.doubt_plain, detour.found))
     Text(stringResource(R.string.doubt_advice))
-    Button({ onAnswer(false) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.doubt_stop)) }
+    PrimaryButton(stringResource(R.string.doubt_stop), { onAnswer(false) }, Modifier.fillMaxWidth())
     Row(
         Modifier.fillMaxWidth().toggleable(understood, role = Role.Checkbox) { understood = it }.padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -119,7 +114,7 @@ private fun DoubtNotice(detour: Detour, onAnswer: (Boolean) -> Unit) {
         Checkbox(understood, null)
         Text(stringResource(R.string.doubt_understood, detour.found))
     }
-    TextButton({ onAnswer(true) }, Modifier.fillMaxWidth(), enabled = understood) { Text(stringResource(R.string.doubt_go_on)) }
+    QuietButton(stringResource(R.string.doubt_go_on), { onAnswer(true) }, Modifier.fillMaxWidth(), enabled = understood)
 }
 
 private fun openPage(context: Context, url: String): Boolean {

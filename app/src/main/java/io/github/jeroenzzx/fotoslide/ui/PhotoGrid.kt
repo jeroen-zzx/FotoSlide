@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -188,13 +187,10 @@ private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, onT
 /** Stands in for the top row while photos are selected. */
 @Composable
 fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onShare: () -> Unit, onTrash: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Strip {
         IconButton(onClear) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.select_none)) }
         Text(pluralStringResource(R.plurals.selected, count, count), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        TextButton(onAll) { Text(stringResource(R.string.select_all)) }
+        QuietButton(stringResource(R.string.select_all), onAll)
         IconButton(onShare) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
         IconButton(onTrash) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
     }

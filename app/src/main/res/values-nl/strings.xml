@@ -36,6 +36,7 @@
     <string name="undo">Ongedaan maken</string>
     <string name="review">Te verwijderen of verplaatsen: %1$d</string>
     <string name="settings">Instellingen</string>
+    <string name="sort">Sorteren</string>
     <string name="albums">Albums</string>
     <string name="back">Terug</string>
     <string name="new_album">Nieuw album</string>

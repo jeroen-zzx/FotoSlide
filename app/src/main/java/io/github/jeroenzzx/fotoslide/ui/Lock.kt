@@ -9,9 +9,6 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
-import androidx.compose.material3.Button
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -48,16 +45,14 @@ fun LockScreen(model: MainViewModel) {
     // Whoever removed the phone's screen lock knew it; staying locked would shut the owner out.
     fun unlock() = if (canAsk(context)) ask(context, model::unlocked) else model.unlocked()
     LaunchedEffect(Unit) { lifecycle.withResumed { unlock() } }
-    Surface {
-        Notice(stringResource(R.string.locked)) { Button(::unlock) { Text(stringResource(R.string.unlock)) } }
-    }
+    Shell(null) { Notice(stringResource(R.string.locked)) { PrimaryButton(stringResource(R.string.unlock), ::unlock) } }
 }
 
 /** Switching the lock on or off takes unlocking as well. */
 @Composable
 fun LockRow(model: MainViewModel, lock: Boolean) {
     val context = LocalActivity.current ?: LocalContext.current
-    SwitchRow(R.string.setting_lock, lock) { value ->
+    ToggleRow(stringResource(R.string.setting_lock), lock) { value ->
         if (canAsk(context)) ask(context) { model.setLock(value) }
         else if (value) model.show(Message(R.string.lock_unavailable))
         else model.setLock(false)
