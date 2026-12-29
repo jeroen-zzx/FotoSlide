@@ -35,7 +35,7 @@ import java.util.Date
 @Composable
 fun DateButton(entry: MediaEntry, onClick: () -> Unit) = Text(
     DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)) + " ▾",
-    Modifier.clip(Fold.Corner).clickable(onClickLabel = stringResource(R.string.jump_title), onClick = onClick).padding(8.dp),
+    Modifier.clip(Fold.Corner).focusLine(INSIDE).clickable(onClickLabel = stringResource(R.string.jump_title), onClick = onClick).padding(8.dp),
     style = MaterialTheme.typography.bodyMedium, color = Fold.Sand,
 )
 
@@ -68,7 +68,7 @@ fun MonthDialog(entries: List<MediaEntry>, loading: Boolean, onDismiss: () -> Un
 
 @Composable
 private fun JumpRow(name: String, count: Int, indent: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = indent.dp).padding(vertical = 12.dp),
+    Modifier.fillMaxWidth().focusLine(INSIDE).clickable(onClick = onClick).padding(start = indent.dp).padding(vertical = 12.dp),
     horizontalArrangement = Arrangement.SpaceBetween,
 ) {
     Text(name)

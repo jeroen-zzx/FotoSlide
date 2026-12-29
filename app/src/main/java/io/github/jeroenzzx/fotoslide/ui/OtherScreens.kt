@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -157,11 +155,11 @@ private fun Thumbnail(model: MainViewModel, entry: MediaEntry, label: String? = 
     val colors = MaterialTheme.colorScheme
     val shape = Fold.Corner
     Box(
-        Modifier.aspectRatio(1f).clip(shape).background(colors.surfaceContainerHigh).clickable(onClick = onClick)
-            .then(if (selected) Modifier.border(4.dp, colors.primary, shape) else Modifier),
+        Modifier.aspectRatio(1f).clip(shape).background(colors.surfaceContainerHigh).focusLine(INSIDE).clickable(onClick = onClick),
     ) {
         AsyncImage(model.preview(entry, MainViewModel.THUMBNAIL), entry.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (entry.isVideo) Icon(painterResource(R.drawable.ic_play), null, Modifier.align(Alignment.TopEnd).padding(4.dp))
+        if (selected) Picked()
         if (label != null) {
             Text(
                 label, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(colors.background.copy(alpha = 0.7f)).padding(4.dp),
@@ -194,7 +192,7 @@ fun AlbumsScreen(model: MainViewModel, state: UiState, onOpen: (Album) -> Unit) 
         ) {
             items(state.albums.matching(search), key = Album::id) { album ->
                 var menu by remember { mutableStateOf(false) }
-                Column(Modifier.clip(Fold.Corner).clickable { onOpen(album) }) {
+                Column(Modifier.clip(Fold.Corner).focusLine(INSIDE).clickable { onOpen(album) }) {
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(1f).clip(Fold.Corner).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,
@@ -291,9 +289,9 @@ fun SettingsScreen(model: MainViewModel, state: UiState, onFolder: () -> Unit, o
             Modifier.verticalScroll(rememberScrollState()).padding(12.dp).padding(bottom = LocalPlace.current.room)
                 .widthIn(max = 640.dp).glass(),
         ) {
-            Column(Modifier.fillMaxWidth().clickable(onClick = onFolder).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().focusLine(INSIDE).clickable(onClick = onFolder).padding(16.dp)) {
                 Text("${stringResource(R.string.setting_folder)} (${stringResource(state.source.label)})")
-                Text(if (state.folder == "/") stringResource(R.string.whole_cloud) else state.folder, color = MaterialTheme.colorScheme.primary)
+                Text(if (state.folder == "/") stringResource(R.string.whole_cloud) else state.folder, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Hairline()
             ToggleRow(stringResource(R.string.setting_advance), state.advance, model::setAdvance)
@@ -301,7 +299,7 @@ fun SettingsScreen(model: MainViewModel, state: UiState, onFolder: () -> Unit, o
             LockRow(model, state.lock)
             Hairline()
             state.account?.let { account ->
-                Column(Modifier.fillMaxWidth().clickable { leaving = true }.padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().focusLine(INSIDE).clickable { leaving = true }.padding(16.dp)) {
                     Text(stringResource(R.string.sign_out))
                     Text(account.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -344,7 +342,7 @@ fun FolderScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
                 else -> LazyColumn(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).widthIn(max = 640.dp).glass()) {
                     items(shown) { child ->
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().focusLine(INSIDE).clickable {
                                 if (onCloud) {
                                     folder = folder.trimEnd('/') + "/" + child
                                 } else {
@@ -375,7 +373,7 @@ fun NameDialog(title: String, initial: String, action: String, onClose: () -> Un
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.album_name)) }, singleLine = true) },
+        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.album_name)) }, singleLine = true, colors = fieldColours()) },
         confirmButton = {
             QuietButton(action, { onClose(); onName(name) }, enabled = NextcloudClient.isValidAlbumName(name.trim()) && name.trim() != initial)
         },

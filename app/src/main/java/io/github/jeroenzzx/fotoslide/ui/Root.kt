@@ -1,6 +1,8 @@
 package io.github.jeroenzzx.fotoslide.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -107,9 +108,9 @@ fun FotoSlideUi(model: MainViewModel) {
                     screen == Screen.BAR -> BarScreen(model, state) { screen = Screen.SORT }
                     screen == Screen.FOLDER -> FolderScreen(model, state) { screen = Screen.SETTINGS }
                 } }
-                // Above the dock.
+                // Above the dock. Not glass, because it may float over some.
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp)) {
-                    Text(it.visuals.message, Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).glass(bronzeRim = true).padding(16.dp))
+                    Text(it.visuals.message, Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).background(Fold.Charcoal, Fold.Corner).border(1.dp, Fold.Rim, Fold.Corner).padding(16.dp))
                 }
             }
     }
@@ -139,7 +140,7 @@ fun BackBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable ()
     if (onBack != null) IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
     Text(
         title, Modifier.weight(1f).padding(start = if (onBack == null) 14.dp else 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = if (LocalPlace.current.wide) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.headlineMedium,
     )
     actions()
 }

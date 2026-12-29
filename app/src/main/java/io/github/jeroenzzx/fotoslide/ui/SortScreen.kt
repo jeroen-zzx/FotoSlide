@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +34,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,7 +50,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -242,7 +239,8 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
             return@Column
         }
         Column(Modifier.weight(1f)) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Unfolded there is room between the photo and the glass beside it.
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (LocalPlace.current.wide) 14.dp else 0.dp)) {
                 when {
                     seeking -> Notice(stringResource(R.string.finding_place)) {
                         CircularProgressIndicator()
@@ -311,11 +309,11 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
 private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit, undo: () -> Unit, switchView: () -> Unit) {
     Strip {
         Column(
-            Modifier.weight(1f).clip(Fold.Corner).clickable { open(Screen.SHOW) }.padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.weight(1f).clip(Fold.Corner).focusLine(INSIDE).clickable { open(Screen.SHOW) }.padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(stringResource(state.source.label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "${state.show.label(state.albums)} ▾", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+                "${state.show.label(state.albums)} ▾", style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
             )
         }
@@ -343,7 +341,7 @@ private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean,
     // that aren't in the bar.
     Text(
         albums, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
-        style = style, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         DateButton(entry, onDate)
@@ -357,7 +355,7 @@ private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean,
 private fun NewAlbum(modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     if (!enabled) return Text(stringResource(R.string.no_albums_app), modifier, style = MaterialTheme.typography.bodySmall)
     Row(
-        modifier.height(52.dp).clip(Fold.Corner).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -368,7 +366,7 @@ private fun NewAlbum(modifier: Modifier, enabled: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun ChooseAlbums(modifier: Modifier, onClick: () -> Unit) = Row(
-    modifier.height(52.dp).clip(Fold.Corner).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE).clickable(onClick = onClick).padding(horizontal = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -380,7 +378,7 @@ private fun ChooseAlbums(modifier: Modifier, onClick: () -> Unit) = Row(
 private fun AlbumButton(model: MainViewModel, album: Album, inside: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val spoken = if (inside) stringResource(R.string.album_in, album.name) else album.name
     Row(
-        modifier.height(52.dp).clip(Fold.Corner).background(if (inside) Fold.Lit else Color.Transparent)
+        modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE)
             .clickable(onClick = onClick).semantics { contentDescription = spoken }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -390,14 +388,14 @@ private fun AlbumButton(model: MainViewModel, album: Album, inside: Boolean, mod
             AsyncImage(model.cover(album), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (inside) {
                 // The cover stays recognisable under it.
-                Box(Modifier.fillMaxSize().background(Fold.Obsidian.copy(alpha = 0.65f)).border(1.dp, Fold.Bronze, Fold.Corner), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_check), null, tint = Fold.Champagne)
+                Box(Modifier.fillMaxSize().background(Fold.Obsidian.copy(alpha = 0.65f)), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_check), null, tint = Fold.Sand)
                 }
             }
         }
         Text(
             album.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
-            color = if (inside) Fold.Champagne else Fold.Sand,
+            color = if (inside) Fold.Sand else Fold.Quiet,
         )
     }
 }

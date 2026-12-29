@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -78,9 +77,9 @@ fun VideoPlayer(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean) {
     LaunchedEffect(isCurrent) { if (!isCurrent) started = false }
     if (!started) {
         Box(
-            Modifier.size(72.dp).glass(clear = 0.8f, bronzeRim = true).clip(Fold.Corner).clickable(role = Role.Button) { started = true },
+            Modifier.size(72.dp).glass(clear = 0.8f).clip(Fold.Corner).clickable(role = Role.Button) { started = true },
             Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(32.dp), Fold.Champagne) }
+        ) { Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(32.dp)) }
         return
     }
     val context = LocalContext.current
@@ -207,9 +206,8 @@ private fun Controls(
                 contentDescription = label
                 stateDescription = clock(position)
             },
-            thumb = { Box(Modifier.size(22.dp).turned { if (known) 1f else 0f }) },
-            // A thin rail with a compact milled pin.
-            track = { Gauge(part, height = 4.dp) },
+            thumb = { Box(Modifier.size(8.dp, 22.dp).pin(4.dp, upright = true) { if (known) 1f else 0f }) },
+            track = { Gauge(part, height = 2.dp) },
         )
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Time(position, Modifier.weight(1f), TextAlign.Start)

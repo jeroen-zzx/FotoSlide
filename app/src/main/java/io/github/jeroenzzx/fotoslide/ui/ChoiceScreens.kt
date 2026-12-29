@@ -83,7 +83,7 @@ fun ShowScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
             items(state.albums.matching(search), key = Album::id) { album ->
                 val show = Show.InAlbum(album.id)
                 val chosen = state.show == show
-                AlbumRow(model, state, album, Modifier.selectable(chosen, role = Role.RadioButton) { choose(show) }) { Dot(chosen) }
+                AlbumRow(model, state, album, Modifier.selectable(chosen, role = Role.RadioButton) { choose(show) }) { Check(chosen) }
             }
         }
     }
@@ -109,7 +109,7 @@ fun BarScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
         ) {
             items(found, key = Album::id) { album ->
                 val shown = album.id !in state.hidden
-                AlbumRow(model, state, album, Modifier.toggleable(shown, role = Role.Switch) { model.setInBar(listOf(album.id), it) }) { Toggle(shown) }
+                AlbumRow(model, state, album, Modifier.toggleable(shown, role = Role.Switch, onValueChange = ticking { model.setInBar(listOf(album.id), it) })) { Toggle(shown) }
             }
         }
     }
@@ -122,25 +122,25 @@ internal fun SearchField(albums: List<Album>, text: String, onChange: (String) -
     if (albums.size < SEARCH_FROM) return
     OutlinedTextField(
         text, onChange, Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
-        label = { Text(stringResource(R.string.search_albums)) }, singleLine = true,
+        label = { Text(stringResource(R.string.search_albums)) }, singleLine = true, colors = fieldColours(),
     )
 }
 
 @Composable
 private fun ChoiceRow(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(16.dp),
+    Modifier.fillMaxWidth().focusLine(INSIDE).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(16.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
-        Text(title, color = if (selected) Fold.Champagne else Fold.Sand)
+        Text(title)
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Dot(selected)
+    Check(selected)
 }
 
 @Composable
 private fun AlbumRow(model: MainViewModel, state: UiState, album: Album, modifier: Modifier, end: @Composable () -> Unit) = Row(
-    modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    Modifier.focusLine(INSIDE).then(modifier).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) {

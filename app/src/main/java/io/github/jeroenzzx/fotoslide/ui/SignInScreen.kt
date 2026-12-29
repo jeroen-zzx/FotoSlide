@@ -77,7 +77,7 @@ fun SignInScreen(model: MainViewModel, signIn: SignIn) {
                         onValueChange = { address = it },
                         label = { Text(stringResource(R.string.server_address)) },
                         placeholder = { Text("cloud.example.com") },
-                        singleLine = true,
+                        singleLine = true, colors = fieldColours(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { model.startSignIn(address) }),
                         modifier = Modifier.fillMaxWidth(),
@@ -107,7 +107,7 @@ private fun DoubtNotice(detour: Detour, onAnswer: (Boolean) -> Unit) {
     Text(stringResource(R.string.doubt_advice))
     PrimaryButton(stringResource(R.string.doubt_stop), { onAnswer(false) }, Modifier.fillMaxWidth())
     Row(
-        Modifier.fillMaxWidth().toggleable(understood, role = Role.Checkbox) { understood = it }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().focusLine(INSIDE).toggleable(understood, role = Role.Checkbox) { understood = it }.padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
