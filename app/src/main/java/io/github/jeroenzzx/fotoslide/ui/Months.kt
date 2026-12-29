@@ -36,7 +36,7 @@ import java.util.Date
 fun DateButton(entry: MediaEntry, onClick: () -> Unit) = Text(
     DateFormat.getDateInstance(DateFormat.LONG).format(Date(entry.dateMillis)) + " ▾",
     Modifier.clip(Fold.Corner).clickable(onClickLabel = stringResource(R.string.jump_title), onClick = onClick).padding(8.dp),
-    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+    style = MaterialTheme.typography.bodyMedium, color = Fold.Sand,
 )
 
 /** Picks a year and then a month, and gives the place of its first photo. */

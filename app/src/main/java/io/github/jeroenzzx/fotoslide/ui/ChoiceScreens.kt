@@ -132,7 +132,7 @@ private fun ChoiceRow(title: String, detail: String?, selected: Boolean, onClick
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
-        Text(title, color = if (selected) Fold.Amber else Fold.Sand)
+        Text(title, color = if (selected) Fold.Champagne else Fold.Sand)
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Dot(selected)

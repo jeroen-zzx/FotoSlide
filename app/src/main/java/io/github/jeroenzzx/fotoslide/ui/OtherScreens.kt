@@ -354,7 +354,7 @@ fun FolderScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
                             }.padding(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Icon(painterResource(R.drawable.ic_folder), null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(painterResource(R.drawable.ic_folder), null, tint = Fold.Sand)
                             Text(child)
                         }
                         Hairline()

@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -360,8 +361,8 @@ private fun NewAlbum(modifier: Modifier, enabled: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.primary)
-        Text(stringResource(R.string.new_album), color = MaterialTheme.colorScheme.primary, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        Icon(painterResource(R.drawable.ic_add), null, tint = Fold.Sand)
+        Text(stringResource(R.string.new_album), color = Fold.Sand, maxLines = 1, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -371,8 +372,8 @@ private fun ChooseAlbums(modifier: Modifier, onClick: () -> Unit) = Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    Icon(painterResource(R.drawable.ic_album), null, tint = MaterialTheme.colorScheme.primary)
-    Text(stringResource(R.string.bar_choose), color = MaterialTheme.colorScheme.primary, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+    Icon(painterResource(R.drawable.ic_album), null, tint = Fold.Sand)
+    Text(stringResource(R.string.bar_choose), color = Fold.Sand, maxLines = 1, style = MaterialTheme.typography.labelLarge)
 }
 
 @Composable
@@ -388,14 +389,15 @@ private fun AlbumButton(model: MainViewModel, album: Album, inside: Boolean, mod
             Icon(painterResource(R.drawable.ic_album), null, Modifier.size(20.dp), tint = Fold.Quiet)
             AsyncImage(model.cover(album), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (inside) {
-                Box(Modifier.fillMaxSize().copper(), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_check), null, tint = Fold.Obsidian)
+                // The cover stays recognisable under it.
+                Box(Modifier.fillMaxSize().background(Fold.Obsidian.copy(alpha = 0.65f)).border(1.dp, Fold.Bronze, Fold.Corner), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_check), null, tint = Fold.Champagne)
                 }
             }
         }
         Text(
             album.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
-            color = if (inside) Fold.Amber else Fold.Sand,
+            color = if (inside) Fold.Champagne else Fold.Sand,
         )
     }
 }

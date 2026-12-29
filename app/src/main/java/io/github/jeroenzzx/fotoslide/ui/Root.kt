@@ -109,7 +109,7 @@ fun FotoSlideUi(model: MainViewModel) {
                 } }
                 // Above the dock.
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp)) {
-                    Text(it.visuals.message, Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).glass(copperRim = true).padding(16.dp))
+                    Text(it.visuals.message, Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).glass(bronzeRim = true).padding(16.dp))
                 }
             }
     }

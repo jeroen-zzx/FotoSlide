@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -79,9 +78,9 @@ fun VideoPlayer(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean) {
     LaunchedEffect(isCurrent) { if (!isCurrent) started = false }
     if (!started) {
         Box(
-            Modifier.size(72.dp).glass(10.dp, clear = 0.75f, copperRim = true).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { started = true },
+            Modifier.size(72.dp).glass(clear = 0.8f, bronzeRim = true).clip(Fold.Corner).clickable(role = Role.Button) { started = true },
             Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(32.dp), Fold.Amber) }
+        ) { Icon(painterResource(R.drawable.ic_play), stringResource(R.string.play), Modifier.size(32.dp), Fold.Champagne) }
         return
     }
     val context = LocalContext.current
@@ -208,13 +207,9 @@ private fun Controls(
                 contentDescription = label
                 stateDescription = clock(position)
             },
-            thumb = { Box(Modifier.size(26.dp).turned { if (known) 1f else 0f }) },
-            // A thin copper rail with a milled pin.
-            track = {
-                Box(Modifier.fillMaxWidth().height(8.dp).slot(4.dp)) {
-                    if (part > 0f) Box(Modifier.fillMaxWidth(part).height(8.dp).copper(corner = 4.dp))
-                }
-            },
+            thumb = { Box(Modifier.size(22.dp).turned { if (known) 1f else 0f }) },
+            // A thin rail with a compact milled pin.
+            track = { Gauge(part, height = 4.dp) },
         )
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Time(position, Modifier.weight(1f), TextAlign.Start)

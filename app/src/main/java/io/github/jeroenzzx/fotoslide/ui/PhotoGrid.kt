@@ -176,7 +176,7 @@ private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, onT
         AsyncImage(model.preview(entry, MainViewModel.THUMBNAIL), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (entry.isVideo) Icon(painterResource(R.drawable.ic_play), null, Modifier.align(Alignment.TopEnd).padding(4.dp))
         if (isPicked) {
-            Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = 0.25f)).border(4.dp, colors.primary))
+            Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = 0.25f)).border(3.dp, colors.primary))
             Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(24.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), tint = colors.onPrimary)
             }
