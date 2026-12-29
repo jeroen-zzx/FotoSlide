@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.jeroenzzx.fotoslide"
         minSdk = 30
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.8.0"
+        versionCode = 12
+        versionName = "0.9.0"
     }
 
     signingConfigs {

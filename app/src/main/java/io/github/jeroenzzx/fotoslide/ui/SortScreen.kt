@@ -404,7 +404,8 @@ private fun AlbumButton(model: MainViewModel, album: Album, inside: Boolean, mod
 fun Notice(title: String, detail: String? = null, action: @Composable () -> Unit = {}) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 400.dp),
+            // On glass, because the bronze line may pass right behind the words.
+            Modifier.widthIn(max = 400.dp).glass().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

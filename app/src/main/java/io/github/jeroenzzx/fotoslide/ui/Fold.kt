@@ -92,7 +92,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import io.github.jeroenzzx.fotoslide.R
 
-/** The FOLD SYSTEM, version 3.1: bronze that catches the light, frosted glass that lets it through, and flat black. */
+/** The FOLD SYSTEM, version 3.3: bronze that catches the light, frosted glass that lets it through, and flat black. */
 object Fold {
     val Obsidian = Color(0xFF0A0A0C)
     val Charcoal = Color(0xFF16171B)
@@ -153,9 +153,22 @@ private val Type = Typography(
 fun FoldTheme(content: @Composable () -> Unit) = MaterialTheme(
     Colours, Shapes(Fold.Corner, Fold.Corner, Fold.Corner, Fold.Corner, Fold.Corner), Type,
 ) {
-    CompositionLocalProvider(LocalLight provides rememberLight()) {
+    val looks = rememberLooks()
+    CompositionLocalProvider(LocalLooks provides looks, LocalLight provides rememberLight(looks)) {
         Surface(Modifier.fillMaxSize(), content = content)
     }
+}
+
+/** Says why the light keeps still, if it does. */
+@Composable
+fun LightNote(modifier: Modifier = Modifier) {
+    val why = LocalLight.current.because ?: return
+    val text = when (why) {
+        Still.SAVING_POWER -> R.string.light_power
+        Still.ANIMATIONS_OFF -> R.string.light_animations
+        Still.NO_SENSOR -> R.string.light_sensor
+    }
+    Text(stringResource(text), modifier, style = MaterialTheme.typography.bodySmall, color = Fold.Quiet)
 }
 
 @Composable

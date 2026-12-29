@@ -286,29 +286,32 @@ fun SettingsScreen(model: MainViewModel, state: UiState, onFolder: () -> Unit, o
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.settings))
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(12.dp).padding(bottom = LocalPlace.current.room)
-                .widthIn(max = 640.dp).glass(),
+            Modifier.verticalScroll(rememberScrollState()).padding(12.dp).padding(bottom = LocalPlace.current.room).widthIn(max = 640.dp),
+            Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.fillMaxWidth().focusLine(INSIDE).clickable(onClick = onFolder).padding(16.dp)) {
-                Text("${stringResource(R.string.setting_folder)} (${stringResource(state.source.label)})")
-                Text(if (state.folder == "/") stringResource(R.string.whole_cloud) else state.folder, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Hairline()
-            ToggleRow(stringResource(R.string.setting_advance), state.advance, model::setAdvance)
-            Hairline()
-            LockRow(model, state.lock)
-            Hairline()
-            state.account?.let { account ->
-                Column(Modifier.fillMaxWidth().focusLine(INSIDE).clickable { leaving = true }.padding(16.dp)) {
-                    Text(stringResource(R.string.sign_out))
-                    Text(account.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().glass()) {
+                Column(Modifier.fillMaxWidth().focusLine(INSIDE).clickable(onClick = onFolder).padding(16.dp)) {
+                    Text("${stringResource(R.string.setting_folder)} (${stringResource(state.source.label)})")
+                    Text(if (state.folder == "/") stringResource(R.string.whole_cloud) else state.folder, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Hairline()
+                ToggleRow(stringResource(R.string.setting_advance), state.advance, model::setAdvance)
+                Hairline()
+                LockRow(model, state.lock)
+                Hairline()
+                state.account?.let { account ->
+                    Column(Modifier.fillMaxWidth().focusLine(INSIDE).clickable { leaving = true }.padding(16.dp)) {
+                        Text(stringResource(R.string.sign_out))
+                        Text(account.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Hairline()
+                }
+                Text(
+                    stringResource(R.string.about, BuildConfig.VERSION_NAME), Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                stringResource(R.string.about, BuildConfig.VERSION_NAME), Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            LookSettings()
         }
     }
     if (leaving) {
