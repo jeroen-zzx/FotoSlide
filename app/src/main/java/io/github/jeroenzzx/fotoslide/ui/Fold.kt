@@ -288,6 +288,9 @@ fun Gauge(part: Float, modifier: Modifier = Modifier, height: Dp = 6.dp) = Box(m
 }
 
 /** One of the app's main places. [spoken] says more than the title where that helps, such as how much is waiting. */
+/** The menu beside a page on the unfolded screen, the same in all apps: five keys of 48 dp fit under it. */
+private val SIDE = 264.dp
+
 class Tab(val title: Int, val icon: Int, val spoken: String, val badge: Int = 0)
 
 class Nav(val tabs: List<Tab>, val chosen: Int, val onTab: (Int) -> Unit)
@@ -313,13 +316,13 @@ private val DockGlass = HazeBlurStyle {
 @Composable
 private fun Dock(nav: Nav, behind: HazeState, modifier: Modifier) = Row(
     modifier.clip(Fold.Corner).hazeBlur(HazeInput.Sources(behind), DockGlass).glass(clear = 0.8f)
-        .padding(horizontal = 6.dp),
+        .padding(horizontal = 5.dp),
     Arrangement.SpaceBetween,
 ) {
     nav.tabs.forEachIndexed { index, tab ->
         val chosen = index == nav.chosen
         Column(
-            Modifier.focusLine(INSIDE).selectable(chosen, role = Role.Tab) { nav.onTab(index) }.size(if (nav.tabs.size > 4) 50.dp else 56.dp, 54.dp),
+            Modifier.focusLine(INSIDE).selectable(chosen, role = Role.Tab) { nav.onTab(index) }.size(if (nav.tabs.size > 4) 48.dp else 56.dp, 54.dp),
             Arrangement.Center, Alignment.CenterHorizontally,
         ) {
             TabIcon(tab, chosen, tab.spoken)
@@ -379,7 +382,7 @@ fun Shell(nav: Nav?, side: (@Composable ColumnScope.() -> Unit)? = null, content
             Row(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
                 if (nav != null) {
                     Column(
-                        Modifier.width(276.dp).fillMaxHeight().navigationBarsPadding().padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+                        Modifier.width(SIDE).fillMaxHeight().navigationBarsPadding().padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
                         Arrangement.spacedBy(12.dp),
                     ) {
                         // Two sheets of glass beside each other, never one on the other.
