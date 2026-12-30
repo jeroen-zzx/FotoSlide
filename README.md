@@ -69,6 +69,12 @@ FotoSlide starts with the photos that are not in any album yet, and goes back to
 </tr>
 </table>
 
+### Keep the best, drop the doubles
+
+FotoSlide finds photos you have more than once, and shots that are nearly the same. Compare them side by side, or tap to swap them in the same place, and zoom in on all of them at once. The best one is suggested, you decide, and the one that stays takes over the albums of the others.
+
+<p align="center"><img src="docs/duplicates.png" width="720" alt="Two copies of a photo side by side, with their sizes, dates and albums"></p>
+
 ### Made for foldables too
 
 Unfold the phone, or use a tablet, and the albums stand in a column beside the photo.
@@ -81,6 +87,7 @@ Unfold the phone, or use a tablet, and the albums stand in a column beside the p
 - **It never sees your password.** You sign in on your own server's page. FotoSlide gets an app password, which you can withdraw in Nextcloud under *Settings > Security*.
 - **It warns you** before signing in when a server sends you to another address than the one you typed.
 - **Lost your phone?** *Settings > Security > Wipe device* in Nextcloud also empties FotoSlide, the next time it is opened with a connection. The phone's own photos stay.
+- **Tried on a real Nextcloud.** Every build signs in to a fresh server, and sorts and deletes photos there, before it may become a release.
 - **Easy on small servers.** It asks for a few previews at a time, and reads albums again only when they changed. Of a video it fetches just a small part to show the first frame.
 
 ## Install
@@ -100,6 +107,7 @@ The server needs the Photos app for albums, and the Deleted files app for a tras
 - Nextcloud only lets you put your own files in an album, not files others shared with you.
 - An original you share from Nextcloud includes the place it was taken, if the camera stored that.
 - For photos on the phone itself, an album is a folder.
+- Duplicates are found by file size, by name and by the moment they were taken, and then by comparing small previews. A copy that has another name, size and date, such as one sent through a chat app, is missed. Videos are only compared by file size. Photos that others shared with you, or that are on external storage, are left alone.
 
 <details>
 <summary><b>Build it yourself</b></summary>
@@ -109,6 +117,8 @@ JDK 17 and the Android SDK (platform 37.1):
 ```sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
+
+To try it against a Nextcloud made for testing, with the accounts `tester` and `friend`, set `FOTOSLIDE_TEST_SERVER` and `FOTOSLIDE_TEST_PASSWORD`. Without them that test is skipped.
 
 A release is built and signed by GitHub Actions when a tag such as `v0.1.0` is pushed. It needs these repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 

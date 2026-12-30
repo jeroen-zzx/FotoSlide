@@ -28,6 +28,8 @@ data class RemoteFile(
     val height: Int,
     val isFavorite: Boolean,
     val isHidden: Boolean,
+    /** In the user's own storage, so not shared with them and not in a folder mounted from elsewhere. */
+    val isOwn: Boolean = false,
 ) {
     val fileName: String get() = percentDecode(href.trimEnd('/').substringAfterLast('/'))
 }
@@ -50,7 +52,7 @@ sealed class ModifiedFilter(val operator: String, val seconds: Long) {
 object SearchRequest {
     private val FILE_PROPS = listOf(
         "oc:fileid", "d:getetag", "d:getcontenttype", "d:getcontentlength", "d:getlastmodified",
-        "oc:favorite", "nc:hidden", "nc:metadata-photos-original_date_time", "nc:metadata-photos-size",
+        "oc:favorite", "oc:permissions", "nc:hidden", "nc:metadata-photos-original_date_time", "nc:metadata-photos-size",
     ).joinToString("") { "<$it/>" }
 
     /**
@@ -366,6 +368,8 @@ object MultistatusParser {
             height = props["$size/height"]?.toIntOrNull() ?: 0,
             isFavorite = text(OC, "favorite") == "1",
             isHidden = text(NC, "hidden") == "true",
+            // S is shared with the user, M is mounted. Without an answer it isn't taken to be theirs.
+            isOwn = text(OC, "permissions")?.none { it == 'S' || it == 'M' } ?: false,
         )
     }
 

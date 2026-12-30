@@ -69,7 +69,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -295,6 +297,12 @@ class Place(val wide: Boolean, val room: Dp)
 
 val LocalPlace = compositionLocalOf { Place(false, 0.dp) }
 
+private val WIDE = 600.dp
+
+/** What [Place.wide] will be, for what is decided outside of the [Shell]. */
+@Composable
+fun isWide(): Boolean = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= WIDE
+
 /** Real frosting: what scrolls past below shows through, blurred. */
 private val DockGlass = HazeBlurStyle {
     blurRadius(28.dp)
@@ -311,7 +319,7 @@ private fun Dock(nav: Nav, behind: HazeState, modifier: Modifier) = Row(
     nav.tabs.forEachIndexed { index, tab ->
         val chosen = index == nav.chosen
         Column(
-            Modifier.focusLine(INSIDE).selectable(chosen, role = Role.Tab) { nav.onTab(index) }.size(56.dp, 54.dp),
+            Modifier.focusLine(INSIDE).selectable(chosen, role = Role.Tab) { nav.onTab(index) }.size(if (nav.tabs.size > 4) 50.dp else 56.dp, 54.dp),
             Arrangement.Center, Alignment.CenterHorizontally,
         ) {
             TabIcon(tab, chosen, tab.spoken)
@@ -367,7 +375,7 @@ fun Shell(nav: Nav?, side: (@Composable ColumnScope.() -> Unit)? = null, content
         val behind = rememberHazeState()
         val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         val system = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (maxWidth >= 600.dp) {
+        if (maxWidth >= WIDE) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
                 if (nav != null) {
                     Column(

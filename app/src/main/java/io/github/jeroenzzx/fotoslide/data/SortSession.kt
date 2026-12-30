@@ -98,6 +98,19 @@ data class SortSession(
         return copy(staged = staged.copy(trash = staged.trash + fresh)).step(step)
     }
 
+    /**
+     * Keeps some of a group of duplicates and trashes the others, as one step. What stays takes over the albums of what
+     * goes, so nothing disappears from an album.
+     */
+    fun keep(kept: List<MediaEntry>, dropped: List<MediaEntry>): SortSession {
+        val fresh = dropped.filter { (it.source to it.id) !in trashedIds }
+        val heir = kept.first()
+        val albums = if (heir.source != Source.CLOUD) emptyList() else members.filterValues { ids -> fresh.any { it.id in ids } && kept.none { it.id in ids } }.keys.toList()
+        val step = together(albums.map { Step.Added(heir, it) } + fresh.map(Step::Trashed)) ?: return this
+        return albums.fold(this) { session, album -> session.member(heir, album, true) }
+            .copy(staged = staged.copy(trash = staged.trash + fresh)).step(step)
+    }
+
     /** Puts a selection in an album, or takes it out when all of it is in there already; one step. */
     fun toggleAll(selection: List<MediaEntry>, albumId: String): SortSession {
         val outside = selection.filter { albumId !in albumsOf(it) }
@@ -132,7 +145,12 @@ data class SortSession(
             members = members.mapValues { (_, ids) -> ids - goneFromCloud },
             entries = entries.filterNot { it.isGone() },
             staged = Staged(staged.trash.filterNot { it.isGone() }, staged.moves.filterKeys { !it.isGone() }),
-            steps = steps.mapNotNull { step -> together(step.parts.filterNot { it.entry.isGone() }) },
+            steps = steps.mapNotNull { step ->
+                val left = step.parts.filterNot { it.entry.isGone() }
+                // The photo that took over the albums of a deleted duplicate stays in them.
+                val tookOver = step.parts.any { it is Step.Trashed && it.entry.isGone() }
+                together(if (tookOver) left.filterNot { it is Step.Added } else left)
+            },
         )
     }
 

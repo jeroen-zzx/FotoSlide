@@ -27,6 +27,7 @@
     <string name="source_phone">Telefoon</string>
     <string name="loading">Foto\'s laden…</string>
     <string name="position">%1$d van %2$d</string>
+    <string name="no_album">Nog niet in een album</string>
     <string name="position_loading">%1$d van %2$d+</string>
     <string name="nothing_left">Hier valt niets meer te sorteren</string>
     <string name="nothing_left_hint">Kies andere foto\'s om door te lopen, of een andere map bij de instellingen.</string>
@@ -156,4 +157,28 @@
     <string name="look_power">Blijf bewegen bij energiebesparing</string>
     <string name="look_reset">Terug naar standaard</string>
     <string name="look_percent">%1$d%%</string>
+    <string name="duplicates">Dubbele</string>
+    <string name="duplicates_intro">FotoSlide zoekt foto\'s die je vaker hebt, en opnamen die bijna hetzelfde zijn. Jij vergelijkt ze en kiest wat blijft. Er wordt niets verwijderd tot je dat bevestigt bij Controleren.</string>
+    <string name="duplicates_in">Er wordt gezocht in %1$s, de map uit de instellingen.</string>
+    <string name="duplicates_find">Dubbele zoeken</string>
+    <string name="duplicates_listing">Je foto\'s doorzoeken…</string>
+    <string name="duplicates_comparing">%1$d van %2$d vergeleken</string>
+    <string name="duplicates_none">Geen dubbele gevonden</string>
+    <string name="duplicates_done">Alle dubbele gehad</string>
+    <string name="duplicates_waiting">Bevestig bij Controleren wat er weg mag.</string>
+    <string name="duplicates_again">Opnieuw zoeken</string>
+    <string name="duplicates_copy">Zelfde beeld, even groot bestand</string>
+    <string name="duplicates_alike">Lijkt bijna hetzelfde</string>
+    <string name="duplicates_previous">Vorige groep</string>
+    <string name="duplicates_next">Volgende groep</string>
+    <string name="duplicates_stays">Blijft</string>
+    <string name="duplicates_goes">Gaat weg</string>
+    <string name="duplicates_keep_all">Alles houden</string>
+    <string name="duplicates_keep">Houd %1$d, verwijder %2$d</string>
+    <string name="duplicates_albums">Uitzoeken in welke albums ze zitten…</string>
+    <string name="duplicates_view">Foto %1$d bekijken</string>
+    <plurals name="duplicates_missed">
+        <item quantity="one">Van %1$d foto was er geen voorbeeld, dus die is niet vergeleken.</item>
+        <item quantity="other">Van %1$d foto\'s was er geen voorbeeld, dus die zijn niet vergeleken.</item>
+    </plurals>
 </resources>

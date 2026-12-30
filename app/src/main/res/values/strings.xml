@@ -27,6 +27,7 @@
     <string name="source_phone">Phone</string>
     <string name="loading">Loading photos…</string>
     <string name="position">%1$d of %2$d</string>
+    <string name="no_album">Not in an album yet</string>
     <string name="position_loading">%1$d of %2$d+</string>
     <string name="nothing_left">Nothing left to sort here</string>
     <string name="nothing_left_hint">Choose other photos to go through, or another folder in the settings.</string>
@@ -156,4 +157,28 @@
     <string name="look_power">Keep moving while saving power</string>
     <string name="look_reset">Back to the standard</string>
     <string name="look_percent">%1$d%%</string>
+    <string name="duplicates">Duplicates</string>
+    <string name="duplicates_intro">FotoSlide looks for photos you have more than once, and for shots that are nearly the same. You compare them and choose what stays. Nothing is deleted until you confirm it under Review.</string>
+    <string name="duplicates_in">It looks in %1$s, the folder in the settings.</string>
+    <string name="duplicates_find">Find duplicates</string>
+    <string name="duplicates_listing">Looking through your photos…</string>
+    <string name="duplicates_comparing">Comparing %1$d of %2$d</string>
+    <string name="duplicates_none">No duplicates found</string>
+    <string name="duplicates_done">All duplicates done</string>
+    <string name="duplicates_waiting">Confirm under Review what may be deleted.</string>
+    <string name="duplicates_again">Search again</string>
+    <string name="duplicates_copy">Same picture, same file size</string>
+    <string name="duplicates_alike">Looks nearly the same</string>
+    <string name="duplicates_previous">Previous group</string>
+    <string name="duplicates_next">Next group</string>
+    <string name="duplicates_stays">Stays</string>
+    <string name="duplicates_goes">Goes</string>
+    <string name="duplicates_keep_all">Keep all</string>
+    <string name="duplicates_keep">Keep %1$d, delete %2$d</string>
+    <string name="duplicates_albums">Finding out which albums they are in…</string>
+    <string name="duplicates_view">View photo %1$d</string>
+    <plurals name="duplicates_missed">
+        <item quantity="one">%1$d photo had no preview, so it was not compared.</item>
+        <item quantity="other">%1$d photos had no preview, so they were not compared.</item>
+    </plurals>
 </resources>

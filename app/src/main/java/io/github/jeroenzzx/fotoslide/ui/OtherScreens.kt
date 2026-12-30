@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -184,15 +185,22 @@ fun AlbumsScreen(model: MainViewModel, state: UiState, onOpen: (Album) -> Unit) 
         if (state.loading && state.albums.isEmpty()) return@Column Notice(stringResource(R.string.loading)) { CircularProgressIndicator() }
         var search by rememberSaveable { mutableStateOf("") }
         SearchField(state.albums, search) { search = it }
+        val grid = rememberLazyGridState()
+        // Not while searching: that shows only some of the albums.
+        if (search.isEmpty()) {
+            KeepPlace(model, AlbumList.PAGE, state.albums, first = { grid.firstVisibleItemIndex }, scrolling = { grid.isScrollInProgress }) { grid.requestScrollToItem(it) }
+        }
         LazyVerticalGrid(
             GridCells.Adaptive(150.dp),
+            state = grid,
             contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 12.dp + LocalPlace.current.room),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(state.albums.matching(search), key = Album::id) { album ->
                 var menu by remember { mutableStateOf(false) }
-                Column(Modifier.clip(Fold.Corner).focusLine(INSIDE).clickable { onOpen(album) }) {
+                // On glass, because the bronze line may pass right behind the name.
+                Column(Modifier.glass().clip(Fold.Corner).focusLine(INSIDE).clickable { onOpen(album) }) {
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(1f).clip(Fold.Corner).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,

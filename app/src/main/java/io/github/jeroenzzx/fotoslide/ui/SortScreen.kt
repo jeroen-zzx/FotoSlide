@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +67,7 @@ import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.UiState
 import io.github.jeroenzzx.fotoslide.data.Album
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
+import io.github.jeroenzzx.fotoslide.data.PhoneMedia
 import io.github.jeroenzzx.fotoslide.data.Source
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterIsInstance
@@ -202,8 +203,17 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
     val inside = state.albums.filter { it.id in insideIds }.joinToString { it.name }
     val bar = state.albums.filter { it.id !in state.hidden }
     val allowedHere = state.source == Source.CLOUD || allowed
+    val barList = rememberLazyListState()
+    val barGrid = rememberLazyGridState()
+    val wide = isWide()
+    KeepPlace(
+        model, AlbumList.BAR, bar, header = if (wide) 3 else 2, key = wide,
+        first = { if (wide) barList.firstVisibleItemIndex else barGrid.firstVisibleItemIndex },
+        scrolling = { barList.isScrollInProgress || barGrid.isScrollInProgress },
+        jump = { if (wide) barList.requestScrollToItem(it) else barGrid.requestScrollToItem(it) },
+    )
     val albums: @Composable ColumnScope.() -> Unit = {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), barList, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item { NewAlbum(Modifier.fillMaxWidth(), state.hasAlbums) { naming = true } }
             if (state.albums.isNotEmpty()) item { ChooseAlbums(Modifier.fillMaxWidth()) { open(Screen.BAR) } }
             item { Hairline() }
@@ -285,6 +295,7 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
         LazyHorizontalGrid(
             GridCells.Fixed(2),
             Modifier.fillMaxWidth().height(128.dp).glass(0.dp),
+            barGrid,
             contentPadding = PaddingValues(8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -337,15 +348,16 @@ private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean,
     if (entry == null) return
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    // Always there, so the photo doesn't jump when it is put in an album. It also names albums
-    // that aren't in the bar.
-    Text(
-        albums, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
-        style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    )
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        DateButton(entry, onDate)
-        Spacer(Modifier.weight(1f))
+    OnGlass {
+        Column(Modifier.weight(1f)) {
+            DateButton(entry, onDate)
+            // Always there, so the photo doesn't jump when it is put in an album. It also names albums that aren't in the bar.
+            Text(
+                albums.ifEmpty { if (entry.source == Source.CLOUD) stringResource(R.string.no_album) else PhoneMedia.folderName(entry.folder) },
+                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                style = style, color = if (albums.isEmpty()) color else Fold.Sand, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(stringResource(if (loading) R.string.position_loading else R.string.position, page + 1, total), style = style, color = color)
         IconButton({ onShare(listOf(entry)) }) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
     }
@@ -355,9 +367,9 @@ private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean,
 private fun NewAlbum(modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     if (!enabled) return Text(stringResource(R.string.no_albums_app), modifier, style = MaterialTheme.typography.bodySmall)
     Row(
-        modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(painterResource(R.drawable.ic_add), null, tint = Fold.Sand)
         Text(stringResource(R.string.new_album), color = Fold.Sand, maxLines = 1, style = MaterialTheme.typography.labelLarge)
@@ -366,9 +378,9 @@ private fun NewAlbum(modifier: Modifier, enabled: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun ChooseAlbums(modifier: Modifier, onClick: () -> Unit) = Row(
-    modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    modifier.height(52.dp).clip(Fold.Corner).focusLine(INSIDE).clickable(onClick = onClick).padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     Icon(painterResource(R.drawable.ic_album), null, tint = Fold.Sand)
     Text(stringResource(R.string.bar_choose), color = Fold.Sand, maxLines = 1, style = MaterialTheme.typography.labelLarge)

@@ -5,11 +5,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,20 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
@@ -57,10 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** The server makes previews in steps of 4x, so this is its largest one below full size. */
-private const val PREVIEW_PX = 1024
-/** Enough detail for zooming in, without loading a whole 200-megapixel photo into memory. */
-private const val ZOOM_PX = 4096
-private const val MAX_ZOOM = 6f
+const val PREVIEW_PX = 1024
 private const val FLY_MS = 180
 
 /** Lifting a photo this far trashes it, on any screen size. */
@@ -77,28 +63,22 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
     var settling by remember { mutableStateOf<Job?>(null) }
     var leaving by remember { mutableStateOf(false) }
     val lifted by remember { derivedStateOf { lift < 0f } }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    val zoom = remember { Zoom() }
     val distance = with(LocalDensity.current) { TRASH_DISTANCE.toPx() }
     val flick = with(LocalDensity.current) { TRASH_FLICK.toPx() }
     val trash by rememberUpdatedState(onTrash)
     val zoomChanged by rememberUpdatedState(onZoom)
     val current by rememberUpdatedState(isCurrent)
 
-    fun zoomTo(newScale: Float, newPan: Offset) {
-        scale = newScale.coerceIn(1f, MAX_ZOOM)
-        val room = Offset(size.width * (scale - 1) / 2, size.height * (scale - 1) / 2)
-        pan = Offset(newPan.x.coerceIn(-room.x, room.x), newPan.y.coerceIn(-room.y, room.y))
-        if (current) zoomChanged(scale > 1f)
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) zoom.reset()
     }
-    LaunchedEffect(isCurrent) { if (!isCurrent) zoomTo(1f, Offset.Zero) }
 
     Box(
-        Modifier.fillMaxSize().clipToBounds().onSizeChanged { size = it }.draggable(
+        Modifier.fillMaxSize().clipToBounds().onSizeChanged { zoom.size = it }.draggable(
             state = rememberDraggableState { delta -> lift = (lift + delta).coerceAtMost(0f) },
             orientation = Orientation.Vertical,
-            enabled = scale == 1f && !leaving,
+            enabled = zoom.scale == 1f && !leaving,
             onDragStarted = { settling?.cancel() },
             onDragStopped = { velocity ->
                 val goes = lift < 0f && velocity < flick && (-lift > distance || velocity < -flick)
@@ -107,7 +87,7 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
                 settling = scope.launch {
                     if (goes) {
                         try {
-                            animate(lift, -size.height.toFloat(), velocity.coerceAtMost(0f), tween(FLY_MS, easing = LinearOutSlowInEasing)) { value, _ -> lift = value }
+                            animate(lift, -zoom.size.height.toFloat(), velocity.coerceAtMost(0f), tween(FLY_MS, easing = LinearOutSlowInEasing)) { value, _ -> lift = value }
                         } finally {
                             // Decided is decided, even if the animation is cut short.
                             trash()
@@ -123,31 +103,8 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { translationY = lift }
-                .then(
-                    if (entry.isVideo) Modifier else Modifier
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = { zoomTo(if (scale > 1f) 1f else 2.5f, Offset.Zero) })
-                        }
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                do {
-                                    val event = awaitPointerEvent()
-                                    // One finger on an unzoomed photo is left to the swipes.
-                                    if (event.changes.count { it.pressed } > 1 || scale > 1f) {
-                                        zoomTo(scale * event.calculateZoom(), pan + event.calculatePan())
-                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                            }
-                        },
-                )
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = pan.x
-                    translationY = pan.y
-                },
+                .then(if (entry.isVideo) Modifier else remember(zoom) { zoom.gestures(onChange = { if (current) zoomChanged(zoom.scale > 1f) }) })
+                .then(zoom.shown),
             contentAlignment = Alignment.Center,
         ) {
             var failed by remember { mutableStateOf(false) }
@@ -162,14 +119,7 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
             )
             if (!loaded && !failed) CircularProgressIndicator()
             if (failed && !entry.isVideo) Text(stringResource(R.string.no_preview))
-            if (scale > 1.2f && !entry.isVideo) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(model.original(entry)).size(ZOOM_PX).build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            ZoomedIn(model, entry, zoom)
             if (entry.isVideo) VideoPlayer(model, entry, isCurrent)
         }
     }

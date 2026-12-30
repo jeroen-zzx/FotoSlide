@@ -1,5 +1,6 @@
 package io.github.jeroenzzx.fotoslide.data
 
+import io.github.jeroenzzx.fotoslide.net.percentDecode
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,12 +21,21 @@ data class MediaEntry(
     val etag: String = "",
     /** On the phone: the folder it is in, such as `DCIM/Camera/`. */
     val folder: String = "",
+    /** In pixels, as shown; 0 when nobody measured it. */
+    val width: Int = 0,
+    val height: Int = 0,
 ) {
     val isVideo: Boolean get() = mimeType.startsWith("video/")
+
+    /** The folder it is in, to show: on the server without the part every path starts with. */
+    val shownFolder: String
+        get() = if (source == Source.PHONE) folder.trimEnd('/')
+        else percentDecode(location).substringAfter("/dav/files/").substringAfter('/').substringBeforeLast('/', "").ifEmpty { "/" }
 
     fun toJson(): JSONObject = JSONObject()
         .put("source", source.name).put("id", id).put("location", location).put("name", name)
         .put("mime", mimeType).put("date", dateMillis).put("size", sizeBytes).put("etag", etag).put("folder", folder)
+        .put("width", width).put("height", height)
 
     companion object {
         fun fromJson(json: JSONObject) = MediaEntry(
@@ -38,6 +48,8 @@ data class MediaEntry(
             sizeBytes = json.getLong("size"),
             etag = json.optString("etag"),
             folder = json.optString("folder"),
+            width = json.optInt("width"),
+            height = json.optInt("height"),
         )
     }
 }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -199,6 +201,16 @@ fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onShare: ()
     }
 }
 
+/**
+ * What is said about the photos, on glass, because the bronze line may pass right behind it. The glass is a sheet of its
+ * own under the words: they change with every swipe, and it needn't be drawn again for that.
+ */
+@Composable
+fun OnGlass(content: @Composable RowScope.() -> Unit) = Box(Modifier.fillMaxWidth().padding(8.dp)) {
+    Box(Modifier.matchParentSize().glass())
+    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
 /** The date at the top of the grid, and how much there is. */
 @Composable
 fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolean, onDate: () -> Unit) {
@@ -206,9 +218,10 @@ fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolea
     val entry = entries.getOrNull(first) ?: return
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    OnGlass {
         DateButton(entry, onDate)
+        Spacer(Modifier.weight(1f))
         val count = pluralStringResource(R.plurals.count_photos, entries.size, entries.size)
-        Text(if (loading) "$count…" else count, style = style, color = color)
+        Text(if (loading) "$count…" else count, Modifier.padding(end = 8.dp), style = style, color = color)
     }
 }

@@ -48,10 +48,40 @@ jobs:
           name: FotoSlide-debug
           path: app/build/outputs/apk/debug/app-debug.apk
 
+  server:
+    name: Test against a real Nextcloud
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      FOTOSLIDE_TEST_SERVER: http://127.0.0.1:8098
+      FOTOSLIDE_TEST_PASSWORD: only-for-this-throwaway-server-7Qx
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Start Nextcloud
+        run: |
+          docker run -d --name nextcloud -p 127.0.0.1:8098:80 -e SQLITE_DATABASE=nextcloud \
+            -e NEXTCLOUD_ADMIN_USER=admin -e NEXTCLOUD_ADMIN_PASSWORD="$FOTOSLIDE_TEST_PASSWORD" -e NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1:8098 nextcloud:35-apache
+          timeout 180 sh -c 'until curl -s http://127.0.0.1:8098/status.php | grep -q "\"installed\":true"; do sleep 2; done'
+          for name in tester friend; do
+            docker exec -u www-data -e OC_PASS="$FOTOSLIDE_TEST_PASSWORD" nextcloud php occ user:add --password-from-env "$name"
+          done
+      - name: Install the Android platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" > /dev/null
+      - run: ./gradlew :app:testDebugUnitTest --tests '*RealServerTest'
+      - name: What the server says
+        if: failure()
+        run: docker exec nextcloud tail -n 40 /var/www/html/data/nextcloud.log
+
   sign:
     name: Build the signed release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [flaws, build]
+    needs: [flaws, build, server]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

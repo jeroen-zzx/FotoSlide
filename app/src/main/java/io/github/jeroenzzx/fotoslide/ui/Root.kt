@@ -40,7 +40,7 @@ import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.data.Source
 
-enum class Screen { SORT, REVIEW, ALBUMS, ALBUM, SETTINGS, FOLDER, SHOW, BAR }
+enum class Screen { SORT, REVIEW, ALBUMS, ALBUM, SETTINGS, FOLDER, SHOW, BAR, DUPLICATES }
 
 @Composable
 fun FotoSlideUi(model: MainViewModel) {
@@ -86,6 +86,7 @@ fun FotoSlideUi(model: MainViewModel) {
                     add(Screen.SORT to Tab(R.string.sort, R.drawable.ic_swipe, stringResource(R.string.sort)))
                     // On the phone an album is a folder, and those are managed elsewhere.
                     if (state.source == Source.CLOUD) add(Screen.ALBUMS to Tab(R.string.albums, R.drawable.ic_album, stringResource(R.string.albums)))
+                    add(Screen.DUPLICATES to Tab(R.string.duplicates, R.drawable.ic_duplicates, stringResource(R.string.duplicates)))
                     add(Screen.REVIEW to Tab(R.string.review_title, R.drawable.ic_delete, stringResource(R.string.review, waiting), waiting))
                     add(Screen.SETTINGS to Tab(R.string.settings, R.drawable.ic_settings, stringResource(R.string.settings)))
                 }
@@ -100,6 +101,7 @@ fun FotoSlideUi(model: MainViewModel) {
                 else if (screen == Screen.SORT) SortScreen(model, state, nav) { screen = it }
                 else Shell(nav) { when {
                     screen == Screen.REVIEW -> ReviewScreen(model, state)
+                    screen == Screen.DUPLICATES -> DuplicatesScreen(model, state) { screen = Screen.REVIEW }
                     screen == Screen.ALBUMS || (screen == Screen.ALBUM && album == null) ->
                         AlbumsScreen(model, state) { albumId = it.id; screen = Screen.ALBUM }
                     screen == Screen.ALBUM && album != null -> AlbumScreen(model, album) { screen = Screen.ALBUMS }

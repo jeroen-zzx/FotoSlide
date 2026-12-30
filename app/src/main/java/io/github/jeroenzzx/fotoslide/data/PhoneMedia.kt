@@ -18,6 +18,7 @@ class PhoneMedia(context: Context) {
         val columns = arrayOf(
             FileColumns._ID, FileColumns.MEDIA_TYPE, FileColumns.DISPLAY_NAME, FileColumns.MIME_TYPE,
             FileColumns.DATE_MODIFIED, MediaStore.MediaColumns.DATE_TAKEN, FileColumns.SIZE, FileColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
         )
         val where = "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})"
         val found = ArrayList<MediaEntry>()
@@ -35,6 +36,8 @@ class PhoneMedia(context: Context) {
                     dateMillis = cursor.getLong(5).takeIf { it > 0 } ?: (cursor.getLong(4) * 1000),
                     sizeBytes = cursor.getLong(6),
                     folder = cursor.getString(7).orEmpty(),
+                    width = cursor.getInt(8),
+                    height = cursor.getInt(9),
                 )
             }
         }
