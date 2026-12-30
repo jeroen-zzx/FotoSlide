@@ -1,35 +1,108 @@
-# FotoSlide
+<p align="center">
+  <img src="docs/hero.png" alt="FotoSlide on a folded and an unfolded phone: a photo with the albums to sort it into">
+</p>
 
-Sort the photos on your own Nextcloud into albums by swiping. An open-source Android app inspired by Slidebox.
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/jeroen-zzx/FotoSlide?label=download&color=7E5642" alt="Latest release"></a>
+  <a href="../../actions/workflows/build.yml"><img src="https://github.com/jeroen-zzx/FotoSlide/actions/workflows/build.yml/badge.svg?branch=main" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/Android-11%2B-7E5642" alt="Android 11 or newer">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-7E5642" alt="GPL-3.0"></a>
+</p>
 
-*Nederlands: sorteer de foto's op je eigen Nextcloud in albums door te swipen. De app is er in het Nederlands en Engels.*
+Thousands of photos on your own Nextcloud, and hardly any of them in an album? FotoSlide shows them one by one. Tap an album, swipe on, done. It is an open-source Android app inspired by Slidebox, and it talks only to your own server.
 
-- **Swipe left or right** to go through your photos and videos, **tap an album** to sort, **swipe up** to delete.
-- Or switch to the **grid** to select many at once: hold a photo and slide on, then tap an album or the bin.
-- Videos show their first frame, for which only a small part is fetched, and have controls to pause, skip and drag through them.
-- Share a photo, a video or a whole selection with any other app. From Nextcloud that is the original file, including the place it was taken if the camera stored that.
-- Tap the date to jump to another month or year.
-- Goes easy on small servers: a few previews at a time, and albums are only read again when they changed.
-- Everything can be undone. Photos you swipe away wait in a review list; nothing is deleted until you confirm, and then it goes to Nextcloud's trash bin.
-- Choose what to go through: photos that aren't in any album yet, all photos, or one album. It goes back to where you were by itself, even when that photo has been sorted or deleted since. Photos are in order of when they were taken.
-- Choose which albums are in the bar to sort with, and hide the ones you no longer add to.
-- Manage Nextcloud Photos albums: create, rename, delete, take photos out. Photos stay in the folder they are in.
-- Also sorts photos on the phone itself; there an album is a folder.
-- On an unfolded foldable or a tablet the albums stand in a column beside the photo.
-- No tracking and no server in between: the app talks only to your Nextcloud.
-- Can be locked with your fingerprint or the phone's screen lock. It locks when the app starts, and after a minute away.
-- Lost your phone? *Settings > Security > Wipe device* in Nextcloud also empties FotoSlide, the next time it is opened with a connection. The phone's own photos stay.
-- Warns before signing in when a server sends you to another address than the one you typed.
+*Nederlands: sorteer de foto's op je eigen Nextcloud in albums door te vegen. De app is er in het Nederlands en Engels.*
 
-**Status:** early version. Try it on a folder with copies first.
+## How it works
+
+<table>
+<tr>
+<td width="300"><img src="docs/sorting.gif" width="280" alt="Tapping an album sorts the photo, swiping up throws one away"></td>
+<td>
+
+**Tap an album** to put the photo in it. The next one is there at once.
+
+**Swipe left or right** to look around without changing anything.
+
+**Swipe up** to throw a photo away. It waits in a list until you confirm.
+
+**Changed your mind?** Undo is always at the top.
+
+FotoSlide starts with the photos that are not in any album yet, and goes back to where you were, even weeks later.
+
+</td>
+</tr>
+</table>
+
+## What it can do
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/grid.png" alt="Several photos selected in the grid"></td>
+<td width="33%" align="center"><img src="docs/delete.png" alt="A photo being swiped up to delete it"></td>
+<td width="33%" align="center"><img src="docs/review.png" alt="The list of photos waiting to be deleted"></td>
+</tr>
+<tr>
+<td valign="top"><b>Many at once</b><br>Hold a photo in the grid and slide on, then tap an album, the bin or share.</td>
+<td valign="top"><b>Throw away in one move</b><br>Swipe up. Photos and videos work the same way.</td>
+<td valign="top"><b>Nothing by accident</b><br>You check the list first. After that it goes to Nextcloud's trash bin.</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/albums.png" alt="The albums with their covers"></td>
+<td align="center"><img src="docs/graphics.png" alt="The settings for how the app looks"></td>
+<td rowspan="2" valign="middle">
+
+**And also**
+
+- Jump to any month or year
+- Play videos and skip through them
+- Share the originals with any app
+- Hide albums you no longer add to
+- Sort the photos on the phone itself
+- Lock with your fingerprint
+
+</td>
+</tr>
+<tr>
+<td valign="top"><b>Your Nextcloud albums</b><br>Create, rename and delete them. The photos stay in the folder they are in.</td>
+<td valign="top"><b>Light that moves along</b><br>Bronze behind frosted glass, lit from where the sun is. Set it to your taste.</td>
+</tr>
+</table>
+
+### Made for foldables too
+
+Unfold the phone, or use a tablet, and the albums stand in a column beside the photo.
+
+<p align="center"><img src="docs/unfolded.png" width="720" alt="The grid on an unfolded phone, with the albums on the left"></p>
+
+## Private and careful
+
+- **No tracking and no server in between.** The app talks only to your Nextcloud.
+- **It never sees your password.** You sign in on your own server's page. FotoSlide gets an app password, which you can withdraw in Nextcloud under *Settings > Security*.
+- **It warns you** before signing in when a server sends you to another address than the one you typed.
+- **Lost your phone?** *Settings > Security > Wipe device* in Nextcloud also empties FotoSlide, the next time it is opened with a connection. The phone's own photos stay.
+- **Easy on small servers.** It asks for a few previews at a time, and reads albums again only when they changed. Of a video it fetches just a small part to show the first frame.
 
 ## Install
 
-Download the APK from [Releases](../../releases) and open it on your phone (Android 11 or newer). [Obtainium](https://obtainium.imranr.dev) can keep it up to date.
+1. Download the APK from [Releases](../../releases/latest) and open it on your phone (Android 11 or newer). Or add this page to [Obtainium](https://obtainium.imranr.dev), which keeps the app up to date.
+2. Enter the address of your Nextcloud and sign in.
+3. Start swiping.
 
-You sign in on your own server's page. FotoSlide gets an app password, which you can withdraw in Nextcloud under *Settings > Security*. The server needs the Photos app for albums, and the Deleted files app for a trash bin.
+The server needs the Photos app for albums, and the Deleted files app for a trash bin.
 
-## Build
+> [!NOTE]
+> This is an early version. Try it on a folder with copies first, and [tell us](../../issues) what goes wrong.
+
+## Good to know
+
+- Nextcloud documents WebDAV for files, not for albums. FotoSlide uses the album calls that Nextcloud's own Photos app uses, so a future Nextcloud version may need an update of the app.
+- Nextcloud only lets you put your own files in an album, not files others shared with you.
+- An original you share from Nextcloud includes the place it was taken, if the camera stored that.
+- For photos on the phone itself, an album is a folder.
+
+<details>
+<summary><b>Build it yourself</b></summary>
 
 JDK 17 and the Android SDK (platform 37.1):
 
@@ -41,11 +114,8 @@ A release is built and signed by GitHub Actions when a tag such as `v0.1.0` is p
 
 Every build, and a weekly check, looks up the libraries in the app at [osv.dev](https://osv.dev) and fails when one has a known flaw. To build with a flaw anyway, name it in `.github/accepted-flaws.txt` with the reason.
 
-## Good to know
-
-- Nextcloud documents WebDAV for files, not for albums. FotoSlide uses the album calls that Nextcloud's own Photos app uses, so a future Nextcloud version may need an update of the app.
-- Nextcloud only lets you put your own files in an album, not files others shared with you.
+</details>
 
 ## Licence
 
-[GPL-3.0](LICENSE). The Nextcloud connection is adapted from [nc-media-provider](https://github.com/keithvassallomt/nc-media-provider) by Keith Vassallo ([MIT](third_party/nc-media-provider-LICENSE.txt)). The typeface is [Outfit](https://github.com/Outfitio/Outfit-Fonts) ([OFL](third_party/outfit/OFL.txt)), the line icons are after [Lucide](https://lucide.dev) ([ISC](third_party/lucide/LICENSE)), and the blur behind the dock is [Haze](https://github.com/chrisbanes/haze) (Apache-2.0). Not affiliated with Nextcloud GmbH or Slidebox.
+[GPL-3.0](LICENSE). The Nextcloud connection is adapted from [nc-media-provider](https://github.com/keithvassallomt/nc-media-provider) by Keith Vassallo ([MIT](third_party/nc-media-provider-LICENSE.txt)). The typeface is [Outfit](https://github.com/Outfitio/Outfit-Fonts) ([OFL](third_party/outfit/OFL.txt)), the line icons are after [Lucide](https://lucide.dev) ([ISC](third_party/lucide/LICENSE)), and the blur behind the dock is [Haze](https://github.com/chrisbanes/haze) (Apache-2.0). The landscapes in the pictures above were drawn for this page. Not affiliated with Nextcloud GmbH or Slidebox.
