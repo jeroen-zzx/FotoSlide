@@ -13,8 +13,11 @@ import coil3.SingletonImageLoader
 import io.github.jeroenzzx.fotoslide.data.Album
 import io.github.jeroenzzx.fotoslide.data.AlbumCache
 import io.github.jeroenzzx.fotoslide.data.DuplicateGroup
+import io.github.jeroenzzx.fotoslide.data.Filter
+import io.github.jeroenzzx.fotoslide.data.Kind
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.PhoneMedia
+import io.github.jeroenzzx.fotoslide.data.PhotoInfo
 import io.github.jeroenzzx.fotoslide.data.Place
 import io.github.jeroenzzx.fotoslide.data.ShareFiles
 import io.github.jeroenzzx.fotoslide.data.Show
@@ -33,6 +36,7 @@ import io.github.jeroenzzx.fotoslide.net.PlainHttpNotAllowedException
 import io.github.jeroenzzx.fotoslide.net.RemoteFile
 import io.github.jeroenzzx.fotoslide.net.ServerApi
 import io.github.jeroenzzx.fotoslide.net.VideoStill
+import io.github.jeroenzzx.fotoslide.net.start
 import io.github.jeroenzzx.fotoslide.ui.AlbumList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -58,6 +62,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okio.buffer
+import okio.source
 import org.json.JSONException
 import java.io.File
 import java.io.IOException
@@ -89,6 +95,7 @@ data class UiState(
     val source: Source = Source.CLOUD,
     val folder: String = "/",
     val show: Show = Show.Unsorted,
+    val filter: Filter = Filter(),
     /** Goes up with every new list of photos, so the screen starts at its first one. */
     val listing: Int = 0,
     /** Albums left out of the bar to sort with. */
@@ -138,13 +145,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val finder = DuplicateFinder(application) { preview(it, THUMBNAIL) }
     val found: StateFlow<Found> = finder.state
     private var findJob: Job? = null
+    val blur = BlurFinder(application, ::preview)
+    private var blurJob: Job? = null
     private val albumCache = AlbumCache(File(app.filesDir, "albums.json"))
     private var albumsLoadedAt = 0L
 
-    /** Album changes go to the server one by one, in the order the user made them. */
-    private val changes = Channel<AlbumChange>(Channel.UNLIMITED)
+    /** Changes go to the server one by one, in the order the user made them. */
+    private val changes = Channel<Change>(Channel.UNLIMITED)
 
-    private data class AlbumChange(val entry: MediaEntry, val albumId: String, val add: Boolean)
+    /** Puts a photo in an album or takes it out; without an album it is about being a favourite. */
+    private data class Change(val entry: MediaEntry, val albumId: String?, val add: Boolean)
 
     init {
         viewModelScope.launch {
@@ -184,6 +194,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             source = source,
             folder = folderFor(source),
             show = showFor(source),
+            filter = Filter.from(preferences.getString(KEY_FILTER, null)),
             hidden = preferences.getStringSet(KEY_HIDDEN, null).orEmpty().toSet(),
             advance = preferences.getBoolean(KEY_ADVANCE, true),
             session = SortSession(staged = staged),
@@ -290,6 +301,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         preferences.edit { remove(KEY_CLOUD_FOLDER).remove(showKey(Source.CLOUD)).remove(keptKey(Source.CLOUD)) }
         stopFinding()
         finder.clear()
+        blurJob?.cancel()
+        blur.clear()
         mutable.update { it.copy(account = null, albums = emptyList(), folder = folderFor(it.source), show = showFor(it.source), session = SortSession(staged = it.session.staged)) }
         viewModelScope.launch(Dispatchers.IO) {
             account?.let { runCatching { client.revokeAppPassword(it) } }
@@ -323,13 +336,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadJob?.cancel()
         shareJob?.cancel()
         findJob?.cancel()
+        blurJob?.cancel()
         credentials.clear()
         preferences.edit(commit = true) { clear() }
         mutable.value = initialState().copy(session = SortSession(), message = Message(R.string.wiped))
         withContext(Dispatchers.IO) {
             stagedFile.delete()
-            findJob?.join() // It writes down what it saw when it stops.
+            findJob?.join() // They write down what they saw when they stop.
             finder.clear()
+            blurJob?.join()
+            blur.clear()
             albumCache.clear()
             shareFiles.clear()
             SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
@@ -382,6 +398,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(show = show) }
     }
 
+    /** The photos are there already, so this asks the server nothing. */
+    fun choose(filter: Filter) {
+        if (filter == state.value.filter) return
+        preferences.edit { putString(KEY_FILTER, filter.save()) }
+        mutable.update { it.copy(filter = filter).run { copy(listing = listing + 1, place = savedPlace(this)) } }
+        if (!state.value.loading) findBlurry()
+    }
+
+    /** Looks at the photos in the list, when only the blurred ones are to be shown. */
+    private fun findBlurry() {
+        val before = blurJob
+        before?.cancel()
+        blur.reset()
+        if (state.value.filter.kind != Kind.BLURRY) return
+        blurJob = viewModelScope.launch {
+            before?.join()
+            blur.search(state.value.session.visible)
+        }
+    }
+
     /** Puts albums in the bar or leaves them out; it changes nothing about the albums themselves. */
     fun setInBar(albumIds: Collection<String>, shown: Boolean) =
         saveHidden(if (shown) state.value.hidden - albumIds.toSet() else state.value.hidden + albumIds)
@@ -407,12 +443,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun reached(entry: MediaEntry, isNewest: Boolean) {
         val place = if (isNewest) null else Place(entry)
         if (place == state.value.place) return
-        preferences.edit { putString(placeKey(state.value), place?.save()) }
+        if (state.value.filter.keepsPlace) preferences.edit { putString(placeKey(state.value), place?.save()) }
         mutable.update { it.copy(place = place) }
     }
 
     /** Each choice of photos has its own place to continue. */
-    private fun placeKey(state: UiState) = "$PLACE${state.source.name}_${state.folder}_${state.show.save()}"
+    private fun placeKey(state: UiState) =
+        "$PLACE${state.source.name}_${state.folder}_${state.show.save()}" + if (state.filter.kind == Kind.ALL) "" else "_${state.filter.kind.name}"
+
+    private fun savedPlace(state: UiState): Place? = if (state.filter.keepsPlace) Place.from(preferences.getString(placeKey(state), null)) else null
 
     private fun forgetPlaces(source: Source) = preferences.edit {
         preferences.all.keys.filter { it.startsWith("$PLACE${source.name}") || it.startsWith("$ALBUM_PLACE${source.name}") }.forEach(::remove)
@@ -436,15 +475,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Photos may have been sorted elsewhere since, so after a while the albums are asked for again.
         val keep = keepAlbums && now.albumsReady && SystemClock.elapsedRealtime() - albumsLoadedAt < ALBUMS_FRESH_MILLIS
         loadJob?.cancel()
+        blurJob?.cancel()
+        blur.reset()
         mutable.update {
             it.copy(
                 albumsReady = keep,
-                session = SortSession(staged = it.session.staged, members = if (keep) it.session.members else emptyMap()),
+                // What is a favourite is kept for the duplicates, which aren't listed again.
+                session = it.session.copy(entries = emptyList(), steps = emptyList(), members = if (keep) it.session.members else emptyMap()),
                 albums = if (keep) it.albums else emptyList(),
                 hasAlbums = if (keep) it.hasAlbums else true,
                 loading = true,
                 listing = it.listing + 1,
-                place = Place.from(preferences.getString(placeKey(now), null)),
+                place = savedPlace(now),
             )
         }
         loadJob = viewModelScope.launch {
@@ -452,6 +494,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (now.source == Source.PHONE) loadPhone(now) else credentials.load()?.let { loadCloud(it, now, keep, everything) }
             }
             mutable.update { it.copy(loading = false) }
+            findBlurry()
         }
     }
 
@@ -475,6 +518,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val show = existing(now.show, state.value.albums)
         if (show is Show.InAlbum) {
             val files = withContext(Dispatchers.IO) { client.listFilesById(account, members[show.albumId].orEmpty()) }
+            mutable.update { it.copy(session = it.session.append(files.filterNot(RemoteFile::isHidden).map(::entry))) }
+            return
+        }
+        if (show == Show.Favorites) {
+            val files = withContext(Dispatchers.IO) { client.listFavorites(account) }
             mutable.update { it.copy(session = it.session.append(files.filterNot(RemoteFile::isHidden).map(::entry))) }
             return
         }
@@ -533,6 +581,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         etag = file.etag,
         width = file.width,
         height = file.height,
+        isFavorite = file.isFavorite,
     )
 
     suspend fun cloudFolders(folder: String): List<String> {
@@ -572,7 +621,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggle(entry: MediaEntry, albumId: String): Boolean {
         mutable.update { it.copy(session = it.session.toggle(entry, albumId)) }
         val inside = albumId in state.value.session.albumsOf(entry)
-        if (entry.source == Source.CLOUD) save(AlbumChange(entry, albumId, inside))
+        if (entry.source == Source.CLOUD) save(Change(entry, albumId, inside))
         return inside
     }
 
@@ -582,10 +631,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mutable.update { it.copy(session = it.session.toggleAll(entries, albumId)) }
         val session = state.value.session
         entries.filter { it.source == Source.CLOUD && (albumId in session.albumsOf(it)) != (albumId in before.albumsOf(it)) }
-            .forEach { save(AlbumChange(it, albumId, albumId in session.albumsOf(it))) }
+            .forEach { save(Change(it, albumId, albumId in session.albumsOf(it))) }
     }
 
-    private fun save(change: AlbumChange) {
+    /** Makes photos in Nextcloud favourites, or no longer. */
+    fun favorite(entries: List<MediaEntry>, on: Boolean) {
+        val changed = entries.filter { state.value.session.isFavorite(it) != on }
+        mutable.update { it.copy(session = it.session.favoriteAll(changed, on)) }
+        changed.forEach { save(Change(it, null, on)) }
+    }
+
+    /** On the phone Android asks the user first, so taking it back would mean asking again. */
+    fun phoneFavoriteRequest(entries: List<MediaEntry>, on: Boolean): IntentSender =
+        MediaStore.createFavoriteRequest(app.contentResolver, entries.map { it.location.toUri() }, on).intentSender
+
+    fun phoneFavorited(entries: List<MediaEntry>, on: Boolean) =
+        mutable.update { it.copy(session = entries.fold(it.session) { session, entry -> session.favorite(entry, on) }) }
+
+    private fun save(change: Change) {
         mutable.update { it.copy(saving = it.saving + 1) }
         changes.trySend(change)
     }
@@ -595,20 +658,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val step = state.value.session.steps.lastOrNull() ?: return null
         mutable.update { it.copy(session = it.session.undo()) }
         for (part in step.parts) when (part) {
-            is Step.Added -> save(AlbumChange(part.entry, part.albumId, add = false))
-            is Step.Removed -> save(AlbumChange(part.entry, part.albumId, add = true))
+            is Step.Added -> save(Change(part.entry, part.albumId, add = false))
+            is Step.Removed -> save(Change(part.entry, part.albumId, add = true))
+            is Step.Favored -> save(Change(part.entry, null, add = !part.on))
             is Step.Trashed, is Step.MoveChanged, is Step.Several -> Unit
         }
         return step.entry
     }
 
-    private suspend fun apply(change: AlbumChange) {
+    private suspend fun apply(change: Change) {
         val account = credentials.load() ?: return
         attempt(onFailure = {
-            mutable.update { it.copy(session = it.session.member(change.entry, change.albumId, !change.add)) }
+            mutable.update {
+                it.copy(session = if (change.albumId == null) it.session.favorite(change.entry, !change.add) else it.session.member(change.entry, change.albumId, !change.add))
+            }
         }) {
             withContext(Dispatchers.IO) {
-                if (change.add) client.addToAlbum(account, change.entry.location, change.albumId)
+                if (change.albumId == null) client.setFavorite(account, change.entry.location, change.add)
+                else if (change.add) client.addToAlbum(account, change.entry.location, change.albumId)
                 else client.removeFromAlbum(account, change.albumId, change.entry.id, change.entry.name)
             }
         }
@@ -693,7 +760,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             job.ensureActive()
                             files += batch.filter { it.isOwn && !it.isHidden }
                         }
-                        files.map(::entry)
+                        files.map(::entry).also { entries -> mutable.update { it.copy(session = it.session.listed(entries)) } }
                     }
                 }
             }
@@ -711,7 +778,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dropped = group.entries - kept.toSet()
         if (dropped.isNotEmpty()) {
             mutable.update { it.copy(session = it.session.keep(kept, dropped)) }
-            state.value.session.steps.last().parts.filterIsInstance<Step.Added>().forEach { save(AlbumChange(it.entry, it.albumId, add = true)) }
+            state.value.session.steps.last().parts.forEach {
+                if (it is Step.Added) save(Change(it.entry, it.albumId, add = true))
+                if (it is Step.Favored) save(Change(it.entry, null, it.on))
+            }
         }
         val together = kept.takeIf { it.size > 1 }?.mapTo(HashSet(), MediaEntry::id)
         val step = if (dropped.isEmpty()) null else state.value.session.steps.last()
@@ -867,6 +937,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun videoCalls() = client.callFactory(credentials::load)
 
+    /** What the camera wrote in the photo. Of one on the server only the start is fetched. */
+    suspend fun info(entry: MediaEntry): PhotoInfo? = if (entry.isVideo) null else withContext(Dispatchers.IO) {
+        try {
+            val start = if (entry.source == Source.PHONE) {
+                app.contentResolver.openInputStream(entry.location.toUri())?.source()?.buffer()?.use { it.start(PhotoInfo.START_BYTES) }
+            } else credentials.load()?.let { client.start(it, entry.location, PhotoInfo.START_BYTES) }
+            start?.let(PhotoInfo::from)
+        } catch (_: IOException) {
+            null // The rest is still worth showing.
+        }
+    }
+
     // --- Failures ---
 
     fun show(message: Message) = mutable.update { it.copy(message = message) }
@@ -909,6 +991,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_PHONE_FOLDER = "phone_folder"
         private const val ALBUMS_FRESH_MILLIS = 5 * 60_000L
         private const val KEY_GRID = "grid"
+        private const val KEY_FILTER = "filter"
         private const val KEY_LOCK = "lock"
         private const val LOCK_AFTER_MILLIS = 60_000L
         private const val WIPE_CHECK_MILLIS = 60_000L

@@ -1,11 +1,6 @@
 package io.github.jeroenzzx.fotoslide
 
 import android.content.Context
-import coil3.SingletonImageLoader
-import coil3.request.CachePolicy
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import io.github.jeroenzzx.fotoslide.data.DuplicateGroup
 import io.github.jeroenzzx.fotoslide.data.Duplicates
 import io.github.jeroenzzx.fotoslide.data.Fingerprint
@@ -112,12 +107,7 @@ class DuplicateFinder(private val context: Context, private val preview: (MediaE
     }
 
     private suspend fun look(entry: MediaEntry): Fingerprint? {
-        // Not in the memory cache, where they would push out what is on the screen.
-        val request = ImageRequest.Builder(context).data(preview(entry) ?: return null).size(MainViewModel.THUMBNAIL)
-            .allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build()
-        val bitmap = SingletonImageLoader.get(context).execute(request).image?.toBitmap() ?: return null
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        return Fingerprint.of(pixels, bitmap.width, bitmap.height)
+        val picture = Pixels.of(context, preview(entry), MainViewModel.THUMBNAIL) ?: return null
+        return Fingerprint.of(picture.argb, picture.width, picture.height)
     }
 }

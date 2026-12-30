@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -96,17 +97,17 @@ fun ReviewScreen(model: MainViewModel, state: UiState) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(stringResource(R.string.review_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.review_hint), Modifier.glass().padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val busy = state.progress != null
             section(R.string.review_trash_cloud, R.string.delete_n, cloud, !busy && state.account != null, true, { confirming = true }) {
-                Thumbnail(model, it) { if (!busy) model.restore(it) }
+                Thumbnail(model, it, favorite = state.session.isFavorite(it)) { if (!busy) model.restore(it) }
             }
             section(R.string.review_trash_phone, R.string.delete_n, phone, !busy, true, {
                 val batch = phone.take(PHONE_BATCH)
                 asked = { model.phoneTrashed(batch) }
                 ask.launch(IntentSenderRequest.Builder(model.phoneTrashRequest(batch)).build())
-            }) { Thumbnail(model, it) { model.restore(it) } }
+            }) { Thumbnail(model, it, favorite = state.session.isFavorite(it)) { model.restore(it) } }
             section(R.string.review_moves, R.string.move_n, staged.moves.keys.toList(), !busy, false, {
                 val batch = staged.moves.entries.take(PHONE_BATCH).associate { it.toPair() }
                 asked = { model.movePhoneFiles(batch) }
@@ -120,15 +121,11 @@ fun ReviewScreen(model: MainViewModel, state: UiState) {
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.confirm_delete_title, cloud.size)) },
             text = {
-                Text(
-                    stringResource(
-                        when (trashBin) {
-                            null -> R.string.checking
-                            true -> R.string.confirm_trashbin
-                            false -> R.string.confirm_permanent
-                        },
-                    ),
-                )
+                when (trashBin) {
+                    null -> Text(stringResource(R.string.checking))
+                    true -> Text(stringResource(R.string.confirm_trashbin) + " " + stringResource(R.string.confirm_space, totalSize(cloud)))
+                    false -> Text(stringResource(R.string.confirm_permanent))
+                }
             },
             confirmButton = {
                 QuietButton(stringResource(R.string.delete), { confirming = false; model.deleteFromCloud(cloud) }, enabled = trashBin != null, danger = true)
@@ -143,8 +140,12 @@ private fun LazyGridScope.section(
 ) {
     if (entries.isEmpty()) return
     item(key = title, span = { GridItemSpan(maxLineSpan) }) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        // On glass, because the bronze line may pass right behind the words. The button is a sheet of its own.
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).heightIn(min = 48.dp).glass().padding(12.dp, 6.dp), Arrangement.Center) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+                if (danger) Text(totalSize(entries), style = MaterialTheme.typography.bodySmall, color = Fold.Quiet)
+            }
             SecondaryButton(stringResource(button, entries.size), onClick, enabled = enabled, danger = danger)
         }
     }
@@ -152,7 +153,7 @@ private fun LazyGridScope.section(
 }
 
 @Composable
-private fun Thumbnail(model: MainViewModel, entry: MediaEntry, label: String? = null, selected: Boolean = false, onClick: () -> Unit) {
+private fun Thumbnail(model: MainViewModel, entry: MediaEntry, label: String? = null, selected: Boolean = false, favorite: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = Fold.Corner
     Box(
@@ -160,6 +161,7 @@ private fun Thumbnail(model: MainViewModel, entry: MediaEntry, label: String? = 
     ) {
         AsyncImage(model.preview(entry, MainViewModel.THUMBNAIL), entry.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (entry.isVideo) Icon(painterResource(R.drawable.ic_play), null, Modifier.align(Alignment.TopEnd).padding(4.dp))
+        if (favorite) Heart()
         if (selected) Picked()
         if (label != null) {
             Text(

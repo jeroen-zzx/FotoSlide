@@ -93,9 +93,9 @@ object SearchRequest {
         orderBy = "", limit = UNLIMITED,
     )
 
-    /** File IDs of favourites under [folder]. Favouriting changes no etag, so it is checked apart. */
+    /** The favourites under [folder]. */
     fun favorites(userId: String, folder: String, mimePrefixes: List<String>): String = search(
-        "<oc:fileid/>", userId, folder,
+        FILE_PROPS, userId, folder,
         "<d:and><d:eq><d:prop><oc:favorite/></d:prop><d:literal>1</d:literal></d:eq>${mimeFilter(mimePrefixes)}</d:and>",
         orderBy = "", limit = UNLIMITED,
     )
@@ -140,6 +140,10 @@ object SearchRequest {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
 }
+
+/** Makes a file a favourite, or no longer. */
+internal fun favoriteBody(on: Boolean) = """<?xml version="1.0" encoding="UTF-8"?>
+<d:propertyupdate $NAMESPACES><d:set><d:prop><oc:favorite>${if (on) 1 else 0}</oc:favorite></d:prop></d:set></d:propertyupdate>"""
 
 /** PROPFIND bodies: a folder's own etag (depth 0), the files directly inside it, and its subfolders (depth 1). */
 object PropfindRequest {

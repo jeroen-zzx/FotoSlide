@@ -18,7 +18,7 @@ class PhoneMedia(context: Context) {
         val columns = arrayOf(
             FileColumns._ID, FileColumns.MEDIA_TYPE, FileColumns.DISPLAY_NAME, FileColumns.MIME_TYPE,
             FileColumns.DATE_MODIFIED, MediaStore.MediaColumns.DATE_TAKEN, FileColumns.SIZE, FileColumns.RELATIVE_PATH,
-            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT,
+            MediaStore.MediaColumns.WIDTH, MediaStore.MediaColumns.HEIGHT, MediaStore.MediaColumns.IS_FAVORITE,
         )
         val where = "${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE}, ${FileColumns.MEDIA_TYPE_VIDEO})"
         val found = ArrayList<MediaEntry>()
@@ -38,6 +38,7 @@ class PhoneMedia(context: Context) {
                     folder = cursor.getString(7).orEmpty(),
                     width = cursor.getInt(8),
                     height = cursor.getInt(9),
+                    isFavorite = cursor.getInt(10) == 1,
                 )
             }
         }
@@ -61,6 +62,7 @@ class PhoneMedia(context: Context) {
          */
         fun select(all: List<MediaEntry>, show: Show, folder: String, albums: List<Album>): List<MediaEntry> = when (show) {
             is Show.InAlbum -> all.filter { it.folder == show.albumId }
+            Show.Favorites -> all.filter(MediaEntry::isFavorite)
             Show.All -> all.filter { folder == "/" || it.folder == folder }
             Show.Unsorted -> {
                 val sorted = albums.mapTo(HashSet(), Album::id)

@@ -7,6 +7,8 @@ sealed interface Step {
     data class Trashed(override val entry: MediaEntry) : Step
     data class Added(override val entry: MediaEntry, val albumId: String) : Step
     data class Removed(override val entry: MediaEntry, val albumId: String) : Step
+    /** Made a favourite, or no longer one when not [on]. */
+    data class Favored(override val entry: MediaEntry, val on: Boolean) : Step
     /** On the phone a file is in one folder, so sorting it again replaces the earlier choice. */
     data class MoveChanged(override val entry: MediaEntry, val before: String?, val after: String?) : Step
     /** What was done to a selection at once, and is taken back at once. */
@@ -29,6 +31,7 @@ data class SortSession(
     /** Which files each Nextcloud album holds, by album and file ID. */
     val members: Map<String, Set<String>> = emptyMap(),
     val steps: List<Step> = emptyList(),
+    private val favorites: Set<Pair<Source, String>> = emptySet(),
 ) {
     private val trashedIds = staged.trash.mapTo(HashSet()) { it.source to it.id }
     val visible: List<MediaEntry> = entries.filter { (it.source to it.id) !in trashedIds }
@@ -42,7 +45,26 @@ data class SortSession(
         // A phone file staged in an earlier session may have changed since; its move follows the file.
         val fresh = batch.filter { it.source == Source.PHONE }.associateBy(MediaEntry::id)
         val moves = staged.moves.mapKeys { (entry, _) -> fresh[entry.id].takeIf { entry.source == Source.PHONE } ?: entry }
-        return copy(entries = (entries + batch.filter { known.add(it.id) }).sortedWith(NEWEST_FIRST), staged = staged.copy(moves = moves))
+        return copy(entries = (entries + batch.filter { known.add(it.id) }).sortedWith(NEWEST_FIRST), staged = staged.copy(moves = moves)).listed(batch)
+    }
+
+    /** Takes over from a listing which photos are favourites. */
+    fun listed(batch: List<MediaEntry>): SortSession {
+        val (yes, no) = batch.partition(MediaEntry::isFavorite)
+        fun ids(entries: List<MediaEntry>) = entries.mapTo(HashSet()) { it.source to it.id }
+        return copy(favorites = favorites - ids(no) + ids(yes))
+    }
+
+    fun isFavorite(entry: MediaEntry): Boolean = (entry.source to entry.id) in favorites
+
+    fun favorite(entry: MediaEntry, on: Boolean): SortSession =
+        (entry.source to entry.id).let { copy(favorites = if (on) favorites + it else favorites - it) }
+
+    /** Makes a selection favourites, or no longer, as one step. */
+    fun favoriteAll(selection: List<MediaEntry>, on: Boolean): SortSession {
+        val changed = selection.filter { isFavorite(it) != on }
+        val step = together(changed.map { Step.Favored(it, on) }) ?: return this
+        return changed.fold(this) { session, entry -> session.favorite(entry, on) }.step(step)
     }
 
     /** The albums [entry] is in, or for a phone file the folder it will go to. */
@@ -85,6 +107,7 @@ data class SortSession(
                 is Step.Trashed -> session.restore(step.entry)
                 is Step.Added -> session.member(step.entry, step.albumId, false)
                 is Step.Removed -> session.member(step.entry, step.albumId, true)
+                is Step.Favored -> session.favorite(step.entry, !step.on)
                 is Step.MoveChanged -> session.move(step.entry, step.before)
                 is Step.Several -> session
             }
@@ -100,14 +123,17 @@ data class SortSession(
 
     /**
      * Keeps some of a group of duplicates and trashes the others, as one step. What stays takes over the albums of what
-     * goes, so nothing disappears from an album.
+     * goes, so nothing disappears from an album, and is a favourite if one of those was.
      */
     fun keep(kept: List<MediaEntry>, dropped: List<MediaEntry>): SortSession {
         val fresh = dropped.filter { (it.source to it.id) !in trashedIds }
         val heir = kept.first()
         val albums = if (heir.source != Source.CLOUD) emptyList() else members.filterValues { ids -> fresh.any { it.id in ids } && kept.none { it.id in ids } }.keys.toList()
-        val step = together(albums.map { Step.Added(heir, it) } + fresh.map(Step::Trashed)) ?: return this
-        return albums.fold(this) { session, album -> session.member(heir, album, true) }
+        // On the phone that needs Android's permission, so there it is left to the user.
+        val favored = heir.source == Source.CLOUD && fresh.any(::isFavorite) && kept.none(::isFavorite)
+        val heart = if (favored) listOf(Step.Favored(heir, true)) else emptyList()
+        val step = together(albums.map { Step.Added(heir, it) } + heart + fresh.map(Step::Trashed)) ?: return this
+        return albums.fold(if (favored) favorite(heir, true) else this) { session, album -> session.member(heir, album, true) }
             .copy(staged = staged.copy(trash = staged.trash + fresh)).step(step)
     }
 
@@ -129,7 +155,8 @@ data class SortSession(
         return visible.filter { entry ->
             when {
                 entry.id in keep -> true
-                entry.source == Source.PHONE -> entry.id !in moving
+                entry.source == Source.PHONE -> entry.id !in moving && (show != Show.Favorites || isFavorite(entry))
+                show == Show.Favorites -> isFavorite(entry)
                 show is Show.InAlbum -> entry.id in members[show.albumId].orEmpty()
                 else -> entry.id !in sorted
             }
@@ -149,7 +176,7 @@ data class SortSession(
                 val left = step.parts.filterNot { it.entry.isGone() }
                 // The photo that took over the albums of a deleted duplicate stays in them.
                 val tookOver = step.parts.any { it is Step.Trashed && it.entry.isGone() }
-                together(if (tookOver) left.filterNot { it is Step.Added } else left)
+                together(if (tookOver) left.filterNot { it is Step.Added || it is Step.Favored } else left)
             },
         )
     }

@@ -186,4 +186,33 @@ class RealServerTest {
         assertEquals(setOf("IMG_0001.jpg", "IMG_0001 (1).jpg", "IMG_0003.jpg"), group.entries.map { it.name }.toSet())
         assertEquals("IMG_0001.jpg", Duplicates.ranked(group.entries) { false }.first().name)
     }
+
+    @Test
+    fun `makes a favourite and takes it back`() {
+        upload("a & b.jpg", picture(false))
+        upload("c.jpg", picture(true))
+        val photo = list().getValue("a & b.jpg")
+        assertFalse(photo.isFavorite)
+        fun favorites() = client.listFavorites(account).map(RemoteFile::fileId).toSet()
+        val before = favorites()
+        client.setFavorite(account, photo.href, true)
+        val listed = list()
+        assertTrue(listed.getValue("a & b.jpg").isFavorite)
+        assertEquals("the file itself doesn't change", photo.etag, listed.getValue("a & b.jpg").etag)
+        assertFalse(listed.getValue("c.jpg").isFavorite)
+        assertEquals(before + photo.fileId, favorites())
+        client.setFavorite(account, photo.href, false)
+        assertEquals(before, favorites())
+        val missing = assertThrows(NextcloudHttpException::class.java) { client.setFavorite(account, photo.href.replace("%26", "x"), true) }
+        assertEquals(404, missing.statusCode)
+    }
+
+    @Test
+    fun `fetches only the start of a file`() {
+        val bytes = picture(false)
+        upload("a.jpg", bytes)
+        val href = list().values.single().href
+        assertTrue(bytes.copyOf(1000).contentEquals(client.start(account, href, 1000)))
+        assertTrue(bytes.contentEquals(client.start(account, href, 10_000_000)))
+    }
 }

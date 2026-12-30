@@ -26,6 +26,8 @@ Thousands of photos on your own Nextcloud, and hardly any of them in an album? F
 
 **Swipe up** to throw a photo away. It waits in a list until you confirm.
 
+**Pull down** to make it a favorite, the same favorites as in Nextcloud.
+
 **Changed your mind?** Undo is always at the top.
 
 FotoSlide starts with the photos that are not in any album yet, and goes back to where you were, even weeks later.
@@ -57,6 +59,7 @@ FotoSlide starts with the photos that are not in any album yet, and goes back to
 - Jump to any month or year
 - Play videos and skip through them
 - Share the originals with any app
+- See the camera, settings, size and place of a photo
 - Hide albums you no longer add to
 - Sort the photos on the phone itself
 - Lock with your fingerprint
@@ -66,6 +69,25 @@ FotoSlide starts with the photos that are not in any album yet, and goes back to
 <tr>
 <td valign="top"><b>Your Nextcloud albums</b><br>Create, rename and delete them. The photos stay in the folder they are in.</td>
 <td valign="top"><b>Light that moves along</b><br>Bronze behind frosted glass, lit from where the sun is. Set it to your taste.</td>
+</tr>
+</table>
+
+### Clear out what takes up space
+
+<table>
+<tr>
+<td width="300"><img src="docs/filters.png" width="280" alt="Choosing which photos to see: videos, screenshots, blurry ones, or the largest first"></td>
+<td>
+
+**Largest first.** A few long videos often take more room than a thousand photos. The grid shows how much you selected.
+
+**Only the screenshots, or only the videos.** Go through them in one go.
+
+**Blurry photos.** FotoSlide looks for photos that are out of focus or that moved. Your phone does the looking, with small previews from your own server, and remembers what it has seen.
+
+Before you delete, the list tells you how much space comes free.
+
+</td>
 </tr>
 </table>
 
@@ -106,7 +128,10 @@ The server needs the Photos app for albums, and the Deleted files app for a tras
 - Nextcloud documents WebDAV for files, not for albums. FotoSlide uses the album calls that Nextcloud's own Photos app uses, so a future Nextcloud version may need an update of the app.
 - Nextcloud only lets you put your own files in an album, not files others shared with you.
 - An original you share from Nextcloud includes the place it was taken, if the camera stored that.
-- For photos on the phone itself, an album is a folder.
+- For photos on the phone itself, an album is a folder. Android may ask before it lets the app mark one as a favorite, and doesn't tell the app where it was taken.
+- The place of a photo is shown as coordinates. Only when you tap *Show on a map* do they go to the map app on your phone.
+- FotoSlide is for sorting and clearing out. It doesn't upload photos; the Nextcloud app does that.
+- Blurry photos are a suggestion. The app would rather miss one than name a sharp one, so slightly blurred photos are often left out. A portrait with a very soft background can be named by mistake. Videos, and photos smaller than 700 pixels, are skipped.
 - Duplicates are found by file size, by name and by the moment they were taken, and then by comparing small previews. A copy that has another name, size and date, such as one sent through a chat app, is missed. Videos are only compared by file size. Photos that others shared with you, or that are on external storage, are left alone.
 
 <details>

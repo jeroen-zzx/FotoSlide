@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,12 +36,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.UiState
 import io.github.jeroenzzx.fotoslide.data.Album
+import io.github.jeroenzzx.fotoslide.data.Kind
 import io.github.jeroenzzx.fotoslide.data.Show
 import io.github.jeroenzzx.fotoslide.data.Source
 
@@ -51,6 +54,7 @@ private const val SEARCH_FROM = 8
 fun Show.label(albums: List<Album>): String = when (this) {
     Show.Unsorted -> stringResource(R.string.show_unsorted)
     Show.All -> stringResource(R.string.show_all)
+    Show.Favorites -> stringResource(R.string.show_favorites)
     is Show.InAlbum -> albums.firstOrNull { it.id == albumId }?.name ?: stringResource(R.string.show_album)
 }
 
@@ -70,7 +74,12 @@ fun ShowScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
             }
         }
         var search by rememberSaveable { mutableStateOf("") }
-        SearchField(state.albums, search) { search = it }
+        // While searching the keyboard needs the room.
+        if (search.isBlank()) {
+            Chips(Kind.entries, state.filter.kind, { it.label }) { model.choose(state.filter.copy(kind = it)) }
+            Chips(listOf(false, true), state.filter.largestFirst, { if (it) R.string.order_largest else R.string.order_newest }) { model.choose(state.filter.copy(largestFirst = it)) }
+        }
+        SearchField(state.albums, search, top = 0.dp) { search = it }
         LazyColumn(
             Modifier.padding(horizontal = 12.dp).widthIn(max = 640.dp).glass(),
             contentPadding = PaddingValues(bottom = LocalPlace.current.room),
@@ -78,6 +87,7 @@ fun ShowScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
             if (search.isBlank()) {
                 item { ChoiceRow(stringResource(R.string.show_unsorted), stringResource(R.string.show_unsorted_hint), state.show == Show.Unsorted) { choose(Show.Unsorted) } }
                 item { ChoiceRow(stringResource(R.string.show_all), null, state.show == Show.All) { choose(Show.All) } }
+                item { ChoiceRow(stringResource(R.string.show_favorites), null, state.show == Show.Favorites) { choose(Show.Favorites) } }
                 item { Hairline() }
             }
             items(state.albums.matching(search), key = Album::id) { album ->
@@ -89,17 +99,22 @@ fun ShowScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
     }
 }
 
+@Composable
+private fun <T> Chips(all: List<T>, chosen: T, label: (T) -> Int, onChoose: (T) -> Unit) = FlowRow(
+    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(8.dp),
+) { all.forEach { Chip(stringResource(label(it)), it == chosen) { onChoose(it) } } }
+
 /** Chooses which albums are in the bar to sort with. */
 @Composable
 fun BarScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().imePadding()) {
         BackBar(stringResource(R.string.bar_title), onDone)
         var search by rememberSaveable { mutableStateOf("") }
-        Text(stringResource(R.string.bar_hint), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.bar_hint), Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).widthIn(max = 640.dp).glass().padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         SearchField(state.albums, search) { search = it }
         val found = state.albums.matching(search)
         // These act on what the search found, so "2015" and then "Hide all" does a whole year.
-        Row(Modifier.padding(horizontal = 8.dp)) {
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).glass()) {
             QuietButton(stringResource(R.string.bar_show_all, found.size), { model.setInBar(found.map(Album::id), true) })
             QuietButton(stringResource(R.string.bar_hide_all, found.size), { model.setInBar(found.map(Album::id), false) })
         }
@@ -118,11 +133,12 @@ fun BarScreen(model: MainViewModel, state: UiState, onDone: () -> Unit) {
 internal fun List<Album>.matching(search: String) = search.trim().let { text -> filter { it.name.contains(text, ignoreCase = true) } }
 
 @Composable
-internal fun SearchField(albums: List<Album>, text: String, onChange: (String) -> Unit) {
+internal fun SearchField(albums: List<Album>, text: String, top: Dp = 12.dp, onChange: (String) -> Unit) {
     if (albums.size < SEARCH_FROM) return
     OutlinedTextField(
-        text, onChange, Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
-        label = { Text(stringResource(R.string.search_albums)) }, singleLine = true, colors = fieldColours(),
+        text, onChange, Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp).padding(top = top, bottom = 12.dp).glass(),
+        // Not a label: that would float above the glass, where the bronze line may pass behind it.
+        placeholder = { Text(stringResource(R.string.search_albums)) }, singleLine = true, colors = fieldColours(),
     )
 }
 

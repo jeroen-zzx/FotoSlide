@@ -54,19 +54,24 @@ private val TRASH_DISTANCE = 72.dp
 /** Per second. A flick this fast trashes the photo however short it is. */
 private val TRASH_FLICK = 400.dp
 
-/** One photo or video. Swiping it up trashes it; two fingers or a double tap zoom in. */
+/** How much heavier a photo pulls down than up, so it doesn't go there by accident. */
+private const val DOWNWARD = 0.6f
+
+/** One photo or video. Swiping it up trashes it, and pulling it down makes it a favourite or no longer; two fingers or a double tap zoom in. */
 @Composable
-fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoom: (Boolean) -> Unit, onTrash: () -> Unit) {
+fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, isFavorite: Boolean, onZoom: (Boolean) -> Unit, onFavorite: () -> Unit, onTrash: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Follows the finger directly. Only drawing reads it, so dragging recomposes nothing.
     var lift by remember { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf<Job?>(null) }
     var leaving by remember { mutableStateOf(false) }
     val lifted by remember { derivedStateOf { lift < 0f } }
+    val pulled by remember { derivedStateOf { lift > 0f } }
     val zoom = remember { Zoom() }
     val distance = with(LocalDensity.current) { TRASH_DISTANCE.toPx() }
     val flick = with(LocalDensity.current) { TRASH_FLICK.toPx() }
     val trash by rememberUpdatedState(onTrash)
+    val favorite by rememberUpdatedState(onFavorite)
     val zoomChanged by rememberUpdatedState(onZoom)
     val current by rememberUpdatedState(isCurrent)
 
@@ -76,13 +81,15 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
 
     Box(
         Modifier.fillMaxSize().clipToBounds().onSizeChanged { zoom.size = it }.draggable(
-            state = rememberDraggableState { delta -> lift = (lift + delta).coerceAtMost(0f) },
+            state = rememberDraggableState { delta -> lift = (lift + if (lift > 0f) delta * DOWNWARD else delta).coerceAtMost(distance * 1.4f) },
             orientation = Orientation.Vertical,
             enabled = zoom.scale == 1f && !leaving,
             onDragStarted = { settling?.cancel() },
             onDragStopped = { velocity ->
                 val goes = lift < 0f && velocity < flick && (-lift > distance || velocity < -flick)
                 leaving = goes
+                // Only by distance: a flick downwards is easily made while looking around.
+                if (lift >= distance) favorite()
                 // Not in the drag's own scope: that ends when dragging is switched off.
                 settling = scope.launch {
                     if (goes) {
@@ -93,13 +100,14 @@ fun MediaPage(model: MainViewModel, entry: MediaEntry, isCurrent: Boolean, onZoo
                             trash()
                         }
                     } else {
-                        animate(lift, 0f, velocity) { value, _ -> lift = value.coerceAtMost(0f) }
+                        animate(lift, 0f, if (lift > 0f) 0f else velocity) { value, _ -> lift = value }
                     }
                 }
             },
         ),
     ) {
         if (lifted) TrashHint(Modifier.align(Alignment.BottomCenter)) { -lift / distance }
+        if (pulled) HeartHint(isFavorite, Modifier.align(Alignment.TopCenter)) { lift / distance }
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { translationY = lift }
@@ -141,5 +149,21 @@ private fun TrashHint(modifier: Modifier, strength: () -> Float) {
             Icon(painterResource(R.drawable.ic_delete), null, tint = if (reached) MaterialTheme.colorScheme.onError else color)
         }
         Text(stringResource(R.string.release_to_delete), color = color)
+    }
+}
+
+/** What letting go will do: a filled heart, or an empty one when it is a favourite already. */
+@Composable
+private fun HeartHint(isFavorite: Boolean, modifier: Modifier, strength: () -> Float) {
+    val reached by remember { derivedStateOf { strength() >= 1f } }
+    Box(
+        modifier.padding(top = 8.dp).graphicsLayer { alpha = strength().coerceIn(0f, 1f) }.size(56.dp)
+            .background(if (reached) Fold.Sand else MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(if (isFavorite) R.drawable.ic_heart else R.drawable.ic_heart_full),
+            stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add), tint = if (reached) Fold.Obsidian else Fold.Sand,
+        )
     }
 }

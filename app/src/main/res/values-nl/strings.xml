@@ -182,4 +182,34 @@
         <item quantity="one">Van %1$d foto was er geen voorbeeld, dus die is niet vergeleken.</item>
         <item quantity="other">Van %1$d foto\'s was er geen voorbeeld, dus die zijn niet vergeleken.</item>
     </plurals>
+    <string name="close">Sluiten</string>
+    <string name="favorite">Favoriet</string>
+    <string name="favorite_add">Favoriet maken</string>
+    <string name="favorite_remove">Geen favoriet meer</string>
+    <string name="show_favorites">Favorieten</string>
+    <string name="kind_all">Alles</string>
+    <string name="kind_videos">Video\'s</string>
+    <string name="kind_screenshots">Schermfoto\'s</string>
+    <string name="kind_blurry">Wazig</string>
+    <string name="order_newest">Nieuwste eerst</string>
+    <string name="order_largest">Grootste eerst</string>
+    <string name="blurry_looking">Wazige foto\'s zoeken, %1$d van %2$d</string>
+    <string name="blurry_first">De eerste keer duurt even. Houd FotoSlide open; wat al bekeken is, wordt onthouden.</string>
+    <string name="blurry_none">Hier zijn geen wazige foto\'s gevonden</string>
+    <plurals name="blurry_missed">
+        <item quantity="one">%1$d foto had geen voorvertoning en is niet bekeken.</item>
+        <item quantity="other">%1$d foto\'s hadden geen voorvertoning en zijn niet bekeken.</item>
+    </plurals>
+    <string name="confirm_space">Er komt %1$s vrij zodra de prullenbak is geleegd.</string>
+    <string name="info">Details</string>
+    <string name="info_name">Naam</string>
+    <string name="info_date">Datum</string>
+    <string name="info_size">Grootte</string>
+    <string name="info_folder">Map</string>
+    <string name="info_camera">Camera</string>
+    <string name="info_exposure">Opname</string>
+    <string name="info_place">Plaats</string>
+    <string name="info_map">Op de kaart</string>
+    <string name="info_no_map">Er is geen kaarten-app op deze telefoon.</string>
+    <string name="info_reading">Cameragegevens lezen…</string>
 </resources>

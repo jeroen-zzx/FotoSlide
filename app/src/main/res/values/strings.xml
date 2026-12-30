@@ -182,4 +182,34 @@
         <item quantity="one">%1$d photo had no preview, so it was not compared.</item>
         <item quantity="other">%1$d photos had no preview, so they were not compared.</item>
     </plurals>
+    <string name="close">Close</string>
+    <string name="favorite">Favorite</string>
+    <string name="favorite_add">Make it a favorite</string>
+    <string name="favorite_remove">No longer a favorite</string>
+    <string name="show_favorites">Favorites</string>
+    <string name="kind_all">All</string>
+    <string name="kind_videos">Videos</string>
+    <string name="kind_screenshots">Screenshots</string>
+    <string name="kind_blurry">Blurry</string>
+    <string name="order_newest">Newest first</string>
+    <string name="order_largest">Largest first</string>
+    <string name="blurry_looking">Looking for blurry photos, %1$d of %2$d</string>
+    <string name="blurry_first">The first time takes a while. Keep FotoSlide open; it remembers what it has looked at.</string>
+    <string name="blurry_none">No blurry photos found here</string>
+    <plurals name="blurry_missed">
+        <item quantity="one">%1$d photo had no preview, so it was not looked at.</item>
+        <item quantity="other">%1$d photos had no preview, so they were not looked at.</item>
+    </plurals>
+    <string name="confirm_space">%1$s comes free once the trash bin is emptied.</string>
+    <string name="info">Details</string>
+    <string name="info_name">Name</string>
+    <string name="info_date">Date</string>
+    <string name="info_size">Size</string>
+    <string name="info_folder">Folder</string>
+    <string name="info_camera">Camera</string>
+    <string name="info_exposure">Taken with</string>
+    <string name="info_place">Place</string>
+    <string name="info_map">Show on a map</string>
+    <string name="info_no_map">There is no map app on this phone.</string>
+    <string name="info_reading">Reading what the camera wrote…</string>
 </resources>

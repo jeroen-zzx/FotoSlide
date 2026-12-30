@@ -1,5 +1,6 @@
 package io.github.jeroenzzx.fotoslide.ui
 
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,14 @@ fun DateButton(entry: MediaEntry, onClick: () -> Unit) = Text(
     Modifier.clip(Fold.Corner).focusLine(INSIDE).clickable(onClickLabel = stringResource(R.string.jump_title), onClick = onClick).padding(8.dp),
     style = MaterialTheme.typography.bodyMedium, color = Fold.Sand,
 )
+
+/** Stands in for the date where the order is by size, so there are no months to go to. */
+@Composable
+fun SizeAndDate(entry: MediaEntry) = Row(Modifier.padding(8.dp), Arrangement.spacedBy(8.dp)) {
+    val style = MaterialTheme.typography.bodyMedium
+    Text(Formatter.formatShortFileSize(LocalContext.current, entry.sizeBytes), style = style, color = Fold.Sand, maxLines = 1)
+    Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(entry.dateMillis)), style = style, color = Fold.Quiet, maxLines = 1)
+}
 
 /** Picks a year and then a month, and gives the place of its first photo. */
 @Composable

@@ -1,11 +1,13 @@
 package io.github.jeroenzzx.fotoslide.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,12 +62,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import io.github.jeroenzzx.fotoslide.MainViewModel
 import io.github.jeroenzzx.fotoslide.Message
 import io.github.jeroenzzx.fotoslide.R
 import io.github.jeroenzzx.fotoslide.UiState
 import io.github.jeroenzzx.fotoslide.data.Album
+import io.github.jeroenzzx.fotoslide.data.Kind
 import io.github.jeroenzzx.fotoslide.data.MediaEntry
 import io.github.jeroenzzx.fotoslide.data.PhoneMedia
 import io.github.jeroenzzx.fotoslide.data.Source
@@ -97,7 +101,9 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
     // Photos sorted while on screen: they stay until the user moves on, so they can go in a second
     // album or be taken out again.
     var kept by remember(state.listing) { mutableStateOf(emptySet<String>()) }
-    val photos = remember(state.session, state.show, state.grid, kept) { state.session.remaining(state.show, if (state.grid) emptySet() else kept) }
+    val blurry by model.blur.found.collectAsStateWithLifecycle()
+    fun shown(kept: Set<String>) = state.filter.of(state.session.remaining(state.show, kept), blurry, kept)
+    val photos = remember(state.session, state.show, state.filter, blurry, state.grid, kept) { shown(if (state.grid) emptySet() else kept) }
     val latest by rememberUpdatedState(photos)
     val pager = key(state.listing) { rememberPagerState { latest.size } }
     // Back to where the user was, also after another screen. The list comes in parts, and until the
@@ -111,6 +117,7 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
     var restored by remember(state.listing) { mutableStateOf<String?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var jumping by rememberSaveable { mutableStateOf(false) }
+    var about by remember(state.listing) { mutableStateOf<MediaEntry?>(null) }
     val gridState = key(state.listing) { rememberLazyGridState() }
     var picked by rememberSaveable(state.listing, stateSaver = pickedSaver) { mutableStateOf(emptySet()) }
     // A photo that left the grid is no longer selected.
@@ -192,6 +199,20 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
         if (page < photos.lastIndex) scope.launch { pager.animateScrollToPage(page + 1) } else kept = kept - photo.id
     }
 
+    // On the phone Android asks first.
+    var asked by remember { mutableStateOf<() -> Unit>({}) }
+    val askFavorite = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) asked()
+        asked = {}
+    }
+    fun favorite(entries: List<MediaEntry>) {
+        val on = !entries.all(state.session::isFavorite)
+        if (!state.grid) kept = kept + entries.map(MediaEntry::id)
+        if (state.source == Source.CLOUD) return model.favorite(entries, on)
+        asked = { model.phoneFavorited(entries, on) }
+        askFavorite.launch(IntentSenderRequest.Builder(model.phoneFavoriteRequest(entries, on)).build())
+    }
+
     val insideIds = remember(state.session, state.grid, entry, selection) {
         when {
             !state.grid -> entry?.let(state.session::albumsOf).orEmpty()
@@ -224,14 +245,15 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
         if (selection.isEmpty()) {
             TopRow(model, state, open, ::undo) {
                 if (!state.grid) {
-                    val index = state.session.remaining(state.show).indexOfFirst { it.id == entry?.id }
+                    val index = shown(emptySet()).indexOfFirst { it.id == entry?.id }
                     if (index >= 0) scope.launch { gridState.scrollToItem(index) }
                 } else restored = state.place?.id
                 kept = emptySet()
                 model.setGrid(!state.grid)
             }
         } else {
-            SelectionRow(selection.size, { picked = emptySet() }, { picked = photos.mapTo(HashSet(), MediaEntry::id) }, { model.share(selection) }) {
+            SelectionRow(
+                selection, selection.all(state.session::isFavorite), { picked = emptySet() }, { picked = photos.mapTo(HashSet(), MediaEntry::id) }, { favorite(selection) }, { model.share(selection) }) {
                 model.trashAll(selection)
                 picked = emptySet()
             }
@@ -242,6 +264,7 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (state.filter.kind == Kind.BLURRY && photos.isNotEmpty()) Looking(model)
         if (!allowedHere) {
             Notice(stringResource(R.string.allow_photos)) {
                 PrimaryButton(stringResource(R.string.allow), { ask.launch(photoPermissions) })
@@ -256,7 +279,7 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
                         CircularProgressIndicator()
                         QuietButton(stringResource(R.string.start_newest), { placed = true })
                     }
-                    state.grid && photos.isNotEmpty() -> PhotoGrid(model, photos, picked, gridState, { picked = it }) { opened ->
+                    state.grid && photos.isNotEmpty() -> PhotoGrid(model, photos, picked, state.session::isFavorite, gridState, { picked = it }) { opened ->
                         restored = opened.id
                         model.setGrid(false)
                     }
@@ -267,10 +290,11 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
                         userScrollEnabled = !zoomed,
                         pageSpacing = 12.dp,
                     ) { page ->
-                        val shown = latest.getOrNull(page) ?: return@HorizontalPager
-                        MediaPage(model, shown, page == pager.currentPage, onZoom = { zoomed = it }) { model.trash(shown) }
+                        val photo = latest.getOrNull(page) ?: return@HorizontalPager
+                        MediaPage(model, photo, page == pager.currentPage, state.session.isFavorite(photo), { zoomed = it }, { favorite(listOf(photo)) }) { model.trash(photo) }
                     }
                     state.loading -> Notice(stringResource(R.string.loading)) { CircularProgressIndicator() }
+                    state.filter.kind == Kind.BLURRY -> NoneBlurry(model) { open(Screen.SHOW) }
                     else -> Notice(stringResource(R.string.nothing_left), stringResource(R.string.nothing_left_hint)) {
                         PrimaryButton(stringResource(R.string.show_title), { open(Screen.SHOW) })
                     }
@@ -287,8 +311,11 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
                 }
             }
             if (seeking) Unit
-            else if (state.grid) GridCaption(photos, gridState, state.loading) { jumping = true }
-            else Caption(entry, pager.currentPage, photos.size, state.loading, inside, model::share) { jumping = true }
+            else if (state.grid) GridCaption(photos, gridState, state.loading, state.filter.largestFirst) { jumping = true }
+            else if (entry != null) Caption(
+                entry, pager.currentPage, photos.size, state.loading, state.filter.largestFirst, inside, state.session.isFavorite(entry),
+                { about = entry }, { favorite(listOf(entry)) }, { model.share(listOf(entry)) },
+            ) { jumping = true }
         }
         // Unfolded the albums are in the column on the left, and without a selection the grid gets the room.
         if (LocalPlace.current.wide || (state.grid && selection.isEmpty())) return@Column
@@ -309,6 +336,7 @@ fun SortScreen(model: MainViewModel, state: UiState, nav: Nav, open: (Screen) ->
         jumping = false
         scope.launch { if (state.grid) gridState.scrollToItem(index) else pager.scrollToPage(index) }
     }
+    about?.let { InfoDialog(model, it, inside) { about = null } }
     if (naming) NameDialog(stringResource(R.string.new_album), "", stringResource(R.string.create), { naming = false }) {
         if (!state.grid && entry != null) kept = kept + entry.id
         model.createAlbum(it, if (state.grid) selection else listOfNotNull(entry))
@@ -322,9 +350,10 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
         Column(
             Modifier.weight(1f).clip(Fold.Corner).focusLine(INSIDE).clickable { open(Screen.SHOW) }.padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Text(stringResource(state.source.label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val source = stringResource(state.source.label)
+            Text(if (state.filter.largestFirst) "$source · ${stringResource(R.string.order_largest)}" else source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "${state.show.label(state.albums)} ▾", style = MaterialTheme.typography.titleMedium,
+                state.show.label(state.albums) + (if (state.filter.kind == Kind.ALL) "" else " · " + stringResource(state.filter.kind.label)) + " ▾", style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
             )
         }
@@ -343,24 +372,57 @@ private fun TopRow(model: MainViewModel, state: UiState, open: (Screen) -> Unit,
 
 val Source.label: Int get() = if (this == Source.CLOUD) R.string.source_cloud else R.string.source_phone
 
+val Kind.label: Int get() = when (this) {
+    Kind.ALL -> R.string.kind_all
+    Kind.VIDEOS -> R.string.kind_videos
+    Kind.SCREENSHOTS -> R.string.kind_screenshots
+    Kind.BLURRY -> R.string.kind_blurry
+}
+
+/** How far the search for blurred photos is, while what was found is there already. */
 @Composable
-private fun Caption(entry: MediaEntry?, page: Int, total: Int, loading: Boolean, albums: String, onShare: (List<MediaEntry>) -> Unit, onDate: () -> Unit) {
-    if (entry == null) return
+private fun Looking(model: MainViewModel) {
+    val progress by model.blur.progress.collectAsStateWithLifecycle()
+    if (!progress.searching || progress.total == 0) return
+    Column(Modifier.fillMaxWidth().padding(8.dp).glass().padding(12.dp, 8.dp), Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.blurry_looking, progress.done, progress.total), style = MaterialTheme.typography.bodySmall, color = Fold.Quiet)
+        Gauge(progress.done.toFloat() / progress.total, height = 2.dp)
+    }
+}
+
+@Composable
+private fun NoneBlurry(model: MainViewModel, onChoose: () -> Unit) {
+    val progress by model.blur.progress.collectAsStateWithLifecycle()
+    if (progress.searching) {
+        Notice(stringResource(R.string.blurry_looking, progress.done, progress.total), stringResource(R.string.blurry_first)) {
+            Gauge(progress.done.toFloat() / progress.total.coerceAtLeast(1))
+        }
+    } else {
+        val missed = progress.missed.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.blurry_missed, it, it) }
+        Notice(stringResource(R.string.blurry_none), missed) { PrimaryButton(stringResource(R.string.show_title), onChoose) }
+    }
+}
+
+@Composable
+private fun Caption(
+    entry: MediaEntry, page: Int, total: Int, loading: Boolean, bySize: Boolean, albums: String, isFavorite: Boolean,
+    onInfo: () -> Unit, onFavorite: () -> Unit, onShare: () -> Unit, onDate: () -> Unit,
+) = OnGlass {
     val style = MaterialTheme.typography.bodyMedium
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    OnGlass {
-        Column(Modifier.weight(1f)) {
-            DateButton(entry, onDate)
+    Column(Modifier.weight(1f)) {
+        if (bySize) SizeAndDate(entry) else DateButton(entry, onDate)
+        Row(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp)) {
+            Text(stringResource(if (loading) R.string.position_loading else R.string.position, page + 1, total) + " · ", style = style, color = Fold.Quiet, maxLines = 1)
             // Always there, so the photo doesn't jump when it is put in an album. It also names albums that aren't in the bar.
             Text(
                 albums.ifEmpty { if (entry.source == Source.CLOUD) stringResource(R.string.no_album) else PhoneMedia.folderName(entry.folder) },
-                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
-                style = style, color = if (albums.isEmpty()) color else Fold.Sand, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = style, color = if (albums.isEmpty()) Fold.Quiet else Fold.Sand, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(stringResource(if (loading) R.string.position_loading else R.string.position, page + 1, total), style = style, color = color)
-        IconButton({ onShare(listOf(entry)) }) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
     }
+    IconButton(onInfo) { Icon(painterResource(R.drawable.ic_info), stringResource(R.string.info)) }
+    HeartButton(isFavorite, onFavorite)
+    IconButton(onShare) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
 }
 
 @Composable

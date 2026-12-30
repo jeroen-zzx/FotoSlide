@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSource
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -147,6 +148,10 @@ class NextcloudClient {
             .distinctBy(RemoteFile::fileId)
             .sortedByDescending(RemoteFile::lastModifiedMillis)
 
+    /** Every photo and video the user marked as a favourite, newest first. */
+    fun listFavorites(account: NextcloudAccount): List<RemoteFile> =
+        search(account, SearchRequest.favorites(account.userId, "/", MIME_PREFIXES)).distinctBy(RemoteFile::fileId)
+
     private fun search(account: NextcloudAccount, body: String): List<RemoteFile> =
         multistatus(account, Request.Builder().url(account.dav("remote.php/dav/")).method("SEARCH", body.toRequestBody(XML))) {
             MultistatusParser.parse(it.body.byteStream())
@@ -212,7 +217,23 @@ class NextcloudClient {
         }
     }
 
+    /** The first [count] bytes of a file, or all of a smaller one. */
+    fun start(account: NextcloudAccount, fileHref: String, count: Int): ByteArray =
+        execute(account, Request.Builder().url(account.resolve(fileHref)).header("Range", "bytes=0-${count - 1}")).use { response ->
+            if (!response.isSuccessful) throw response.toException()
+            // A server that doesn't know ranges sends everything; then the rest is left unread.
+            response.body.source().start(count)
+        }
+
     // --- Changing ---
+
+    fun setFavorite(account: NextcloudAccount, fileHref: String, on: Boolean) =
+        execute(account, Request.Builder().url(account.resolve(fileHref)).method("PROPPATCH", favoriteBody(on).toRequestBody(XML))).use { response ->
+            if (response.code != 207) throw response.toException()
+            // The answer says for each property whether it worked.
+            val refused = STATUS.findAll(response.body.string()).map { it.groupValues[1].toInt() }.firstOrNull { it !in 200..299 }
+            if (refused != null) throw NextcloudHttpException(refused)
+        }
 
     fun createAlbum(account: NextcloudAccount, name: String) =
         send(account, Request.Builder().url(account.albumUrl(name)).method("MKCOL", null))
@@ -344,6 +365,7 @@ class NextcloudClient {
 
     companion object {
         private const val IDS_PER_SEARCH = 100
+        private val STATUS = Regex("""HTTP/[\d.]+ (\d{3})""")
         private val MIME_PREFIXES = listOf("image/", "video/")
         private val USER_AGENT = "FotoSlide/${BuildConfig.VERSION_NAME} Android"
         private const val LOGIN_USER_AGENT = "FotoSlide (Android)"
@@ -356,6 +378,12 @@ class NextcloudClient {
         private fun isAlbumPath(href: String) =
             Regex("/remote\\.php/dav/photos/[^/]+/(albums|sharedalbums)/[^/]+/?$").containsMatchIn(href)
     }
+}
+
+/** The first [count] bytes, or all there is. */
+internal fun BufferedSource.start(count: Int): ByteArray {
+    request(count.toLong())
+    return buffer.readByteArray(minOf(buffer.size, count.toLong()))
 }
 
 /** Private IPv4 ranges, loopback, link-local, IPv6 unique-local, and 100.64.0.0/10 (Tailscale). */

@@ -1,5 +1,6 @@
 package io.github.jeroenzzx.fotoslide.ui
 
+import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -7,6 +8,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -49,6 +52,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.jeroenzzx.fotoslide.MainViewModel
@@ -65,7 +69,7 @@ val pickedSaver = listSaver<Set<String>, String>(save = { if (it.size <= 2000) i
  */
 @Composable
 fun PhotoGrid(
-    model: MainViewModel, entries: List<MediaEntry>, picked: Set<String>, state: LazyGridState, onPick: (Set<String>) -> Unit, onOpen: (MediaEntry) -> Unit,
+    model: MainViewModel, entries: List<MediaEntry>, picked: Set<String>, isFavorite: (MediaEntry) -> Boolean, state: LazyGridState, onPick: (Set<String>) -> Unit, onOpen: (MediaEntry) -> Unit,
 ) {
     val shown by rememberUpdatedState(entries)
     val current by rememberUpdatedState(picked)
@@ -156,13 +160,13 @@ fun PhotoGrid(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         items(entries, key = MediaEntry::id) { entry ->
-            Cell(model, entry, entry.id in picked, { tap(entry) }) { pick(current + entry.id) }
+            Cell(model, entry, entry.id in picked, isFavorite(entry), { tap(entry) }) { pick(current + entry.id) }
         }
     }
 }
 
 @Composable
-private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
+private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, isFavorite: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.aspectRatio(1f).background(colors.surfaceContainerHigh)
@@ -176,8 +180,15 @@ private fun Cell(model: MainViewModel, entry: MediaEntry, isPicked: Boolean, onT
     ) {
         AsyncImage(model.preview(entry, MainViewModel.THUMBNAIL), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (entry.isVideo) Icon(painterResource(R.drawable.ic_play), null, Modifier.align(Alignment.TopEnd).padding(4.dp))
+        if (isFavorite) Heart()
         if (isPicked) Picked()
     }
+}
+
+/** Marks a favourite. The dark circle keeps it visible on a light photo. */
+@Composable
+fun BoxScope.Heart() = Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp).background(Fold.Obsidian.copy(alpha = 0.6f), CircleShape), Alignment.Center) {
+    Icon(painterResource(R.drawable.ic_heart_full), stringResource(R.string.favorite), Modifier.size(12.dp), tint = Fold.Sand)
 }
 
 /** Over a photo that is selected: darker, with a check. */
@@ -191,14 +202,33 @@ fun BoxScope.Picked() {
 
 /** Stands in for the top row while photos are selected. */
 @Composable
-fun SelectionRow(count: Int, onClear: () -> Unit, onAll: () -> Unit, onShare: () -> Unit, onTrash: () -> Unit) {
+fun SelectionRow(selection: List<MediaEntry>, allFavorite: Boolean, onClear: () -> Unit, onAll: () -> Unit, onFavorite: () -> Unit, onShare: () -> Unit, onTrash: () -> Unit) {
     Strip {
         IconButton(onClear) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.select_none)) }
-        Text(pluralStringResource(R.plurals.selected, count, count), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.weight(1f)) {
+            Text(pluralStringResource(R.plurals.selected, selection.size, selection.size), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(totalSize(selection), style = MaterialTheme.typography.bodySmall, color = Fold.Quiet, maxLines = 1)
+        }
         QuietButton(stringResource(R.string.select_all), onAll)
+        HeartButton(allFavorite, onFavorite)
         IconButton(onShare) { Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share)) }
         IconButton(onTrash) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error) }
     }
+}
+
+@Composable
+fun HeartButton(isFavorite: Boolean, onClick: () -> Unit) = IconButton(onClick) {
+    Icon(
+        painterResource(if (isFavorite) R.drawable.ic_heart_full else R.drawable.ic_heart),
+        stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add),
+    )
+}
+
+/** How much room these take together. */
+@Composable
+fun totalSize(entries: List<MediaEntry>): String {
+    val context = LocalContext.current
+    return remember(entries) { Formatter.formatShortFileSize(context, entries.sumOf(MediaEntry::sizeBytes)) }
 }
 
 /**
@@ -213,15 +243,15 @@ fun OnGlass(content: @Composable RowScope.() -> Unit) = Box(Modifier.fillMaxWidt
 
 /** The date at the top of the grid, and how much there is. */
 @Composable
-fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolean, onDate: () -> Unit) {
+fun GridCaption(entries: List<MediaEntry>, state: LazyGridState, loading: Boolean, bySize: Boolean, onDate: () -> Unit) {
     val first by remember(state) { derivedStateOf { state.firstVisibleItemIndex } }
     val entry = entries.getOrNull(first) ?: return
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     OnGlass {
-        DateButton(entry, onDate)
+        if (bySize) SizeAndDate(entry) else DateButton(entry, onDate)
         Spacer(Modifier.weight(1f))
         val count = pluralStringResource(R.plurals.count_photos, entries.size, entries.size)
-        Text(if (loading) "$count…" else count, Modifier.padding(end = 8.dp), style = style, color = color)
+        Text("$count${if (loading) "…" else ""} · ${totalSize(entries)}", Modifier.padding(end = 8.dp), style = style, color = color)
     }
 }
